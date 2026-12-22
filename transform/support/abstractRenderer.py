@@ -58,6 +58,8 @@ class AbstractRenderer(object):
     def render_ide(self, token):    pass
     # Metadata for tooling, not content: no renderer needs to output these.
     def render_h(self, token):      pass
+    def render_usfm(self, token):   pass
+    def render_sts(self, token):    pass
 
     def render_mt(self, token):     return self.render_mt1(token)
     def render_mt1(self, token):    return self.render_unhandled(token)
@@ -92,6 +94,13 @@ class AbstractRenderer(object):
     def render_q1(self, token):     return self.render_unhandled(token)
     def render_q2(self, token):     return self.render_unhandled(token)
     def render_q3(self, token):     return self.render_unhandled(token)
+
+    # Embedded poetry and centred paragraphs: fall back to the plain equivalents
+    def render_qm(self, token):     return self.render_qm1(token)
+    def render_qm1(self, token):    return self.render_q1(token)
+    def render_qm2(self, token):    return self.render_q2(token)
+    def render_qm3(self, token):    return self.render_q3(token)
+    def render_pc(self, token):     return self.render_p(token)
 
     def render_nb(self, token):      return self.render_unhandled(token)
     def render_b(self, token):       return self.render_unhandled(token)

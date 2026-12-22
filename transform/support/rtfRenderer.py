@@ -98,6 +98,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
         self.in_p = False
     def render_mt1(self, token):   self.render_heading_template(token, 72)
     def render_mt2(self, token):   self.render_heading_template(token, 56)
+    def render_mt3(self, token):   self.render_heading_template(token, 44)
     def render_ms1(self, token):   self.render_heading_template(token, 44)
     def render_ms2(self, token):   self.render_heading_template(token, 36)
     def render_s1(self, token):    self.render_heading_template(token, 32)
@@ -140,6 +141,11 @@ class Renderer(abstractRenderer.AbstractRenderer):
         self.write('\n{\\pard\\sl280\\slmult1\\fs24\\fi0 \n') 
         self.in_p = True       
     
+    def render_nb(self, token):      self.render_m(token)
+    def render_pc(self, token):
+        self.render_m(token)
+        self.write('\\qc ')
+
     def render_q_template(self, level, token):
         self.end_par()
         if self.in_p:
@@ -150,9 +156,18 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def render_q2(self, token):      self.render_q_template(2, token)
     def render_q3(self, token):      self.render_q_template(3, token)
         
-    def render_f_s(self, token):     self.write(r'{\super\chftn}{\footnote\pard\plain\chftn ')
+    # A pending chapter or verse number belongs before the note, not inside it
+    def render_f_s(self, token):
+        self.write_pending_number()
+        self.write(r'{\super\chftn}{\footnote\pard\plain\chftn ')
     def render_f_e(self, token):     self.write(r' }')
-    def render_x_s(self, token):     self.write(r'{\super\chftn}{\footnote\pard\plain\chftn ')
+    def render_fr(self, token):      self.write(token.getValue())
+    def render_fr_e(self, token):    pass
+    def render_ft(self, token):      pass
+    def render_ft_e(self, token):    pass
+    def render_x_s(self, token):
+        self.write_pending_number()
+        self.write(r'{\super\chftn}{\footnote\pard\plain\chftn ')
     def render_x_e(self, token):     self.write(r' }')
     
     def render_nd_s(self, token):     self.write(r'{\scaps ')
@@ -173,7 +188,9 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def render_wj_s(self, token):     pass
     def render_wj_e(self, token):     pass
 
-    def render_text(self, token):
+    def render_periph(self, token):   pass
+
+    def write_pending_number(self):
         if not self.cc == '':
             self.write(r'{\cf1\f1\fs22 ' + self.cc + r'}')
             self.cc = ''
@@ -181,4 +198,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
             # elif because when we have a chapter number to write we don't need a verse number
             self.write(r' {\super\f1\cf2\fs24 ' + self.cv + r'} ')
             self.cv = ''
+
+    def render_text(self, token):
+        self.write_pending_number()
         self.write(token.getValue())

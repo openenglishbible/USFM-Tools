@@ -164,6 +164,10 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def render_sc_e(self, token):     self.write('</b>')
     def render_f_s(self, token):     self.write('[Note: ')
     def render_f_e(self, token):     self.write(' ]')
+    def render_fr(self, token):      self.write(token.value)
+    def render_fr_e(self, token):    pass
+    def render_ft(self, token):      pass
+    def render_ft_e(self, token):    pass
     def render_qs_s(self, token):     self.write('<i>')
     def render_qs_e(self, token):     self.write('</i>')
     def render_em_s(self, token):     self.write('<i>')
