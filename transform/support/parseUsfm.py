@@ -21,7 +21,8 @@ def usfmParagraphTokenPart(key):        return Or([StringStart(), LineStart()]) 
 
 def usfmParagraphToken(key):            return Group(Suppress(backslash) + Keyword(key)) #+ Suppress(Or([space, LineEnd()])))
 def usfmParagraphTokenEmpty(key):       return Group(Suppress(backslash) + Keyword(key)) #+ Suppress(LineEnd()))
-def usfmParagraphTokenWord(key):        return Group(usfmParagraphTokenPart(key) + singleword + Or([Suppress(space), FollowedBy(LineEnd())]))
+# May follow other markup on the same line, eg '\q1 \v 2 Text'
+def usfmInlineTokenWord(key):           return Group(usfmTokenPart(key) + singleword + Or([Suppress(space), FollowedBy(LineEnd())]))
 def usfmParagraphTokenLine(key):        return Group(usfmParagraphTokenPart(key) + line)
 
 def usfmCharacterToken(key):            return Group(usfmTokenPart(key))
@@ -80,10 +81,6 @@ def buildTokenParagraphNumbered(tokens, knownTokens):
             knownTokens.append(usfmParagraphToken(t + str(n)))
         knownTokens.append(usfmParagraphToken(t))
 
-def buildTokenWord(tokens, knownTokens):
-    for t in tokens:
-        knownTokens.append(usfmParagraphTokenWord(t))
-
 def buildPairTokens(pairTokens, knownTokens):
     for t in pairTokens:
         knownTokens.append(usfmCharacterToken(t))
@@ -112,7 +109,7 @@ buildPairTokens(['rq'], knownTokens)
 #   CHAPTERS AND VERSES
 #
 buildTokenLine(['c', 'cl', 'cp', 'cd'], knownTokens)
-buildTokenWord(['v'], knownTokens)
+knownTokens.append(usfmInlineTokenWord('v'))
 buildPairTokens(['ca', 'va', 'vp'], knownTokens)
 
 #
