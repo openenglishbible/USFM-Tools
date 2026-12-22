@@ -1,0 +1,91 @@
+# -*- coding: utf-8 -*-
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(HERE, 'report'))
+import report
+
+TAGS = ['us', 'nrsv']
+
+
+def write(directory, **files):
+    os.makedirs(directory, exist_ok=True)
+    for name, usfm in files.items():
+        with open(os.path.join(directory, {'oba': '31-Obadiah.usfm.db', 'jud': '65-Jude.usfm.db'}[name]), 'w') as f:
+            f.write(usfm)
+
+
+def oba(text, status='IN RELEASE'):
+    return '\\id OBA\n\\rem STATUS\n\\rem ' + status + '\n\\h Obadiah\n\\mt Obadiah\n\\c 1\n\\p\n' + text
+
+
+class TestReport(unittest.TestCase):
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = os.path.join(temp.name, 'usfm')
+
+    def testProgress(self):
+        write(self.dir, oba=oba('\\v 1-2 One.\n\\v 3 \\f + \\fr 1:3 \\ft Left out.\\f*\n\\v 4\n', 'Complete'), jud='\\c 1\n\\p\n\\v 1 Jude.\n')
+        out = '\n'.join(report.progress(self.dir, ['31-Obadiah.usfm'], TAGS))
+        self.assertIn('| Obadiah | yes | 3 of 21 |  | Complete |', out)
+        self.assertIn('| Jude |  | 1 of 25 |', out)
+        self.assertIn('| Genesis |  | 0 of 1533 |', out)
+        for problem in ('Obadiah is in the release, but its status does not say',
+                        'Obadiah says it is complete, but has 3 of 21', 'Obadiah does not have 1:4-21', 'Obadiah has verse numbers with no text: 1',
+                        '65-Jude.usfm.db does not start with an \\id'):
+            self.assertIn(problem, out)
+
+    def testCompare(self):
+        old, new = self.dir + '1', self.dir + '2'
+        write(old, oba=oba('\\v 1 A “small” word.\\f + \\fr 1:1 \\ft Note.\\f*\n\\v 2 Same.\n\\v 3 Gone.\n'))
+        write(new, oba=oba('\\v 1 A ‘large’ word.\\f + \\fr 1:1 \\ft Note!\\f*\n\\v 2 Same.\n\\s New\n\\v 4 More.\n'),
+              jud='\\id JUD\n\\c 1\n\\p\n\\v 1 Jude.\n')
+        out = report.compare(old, new)
+        for line in ('| Obadiah | 1 | 1 | 1 | 2 headings or notes |', '| Jude | 1 |  |  | new book |', 'Added: 1:4',
+                     'Removed: 1:3', '* 1:1 A ~~“small”~~ **‘large’** word.', '* 1:1 (note) ~~Note.~~ **Note!**',
+                     '* 1:4 (heading) **New**'):
+            self.assertIn(line, out)
+        self.assertIn('No differences.', report.compare(new, new))
+
+    def testCompareEditions(self):
+        write(self.dir + '1', oba=oba('\\v 1 “My honor,” he said.\n\\v 2 “Yes.”\n'))
+        write(self.dir + '2', oba=oba('\\v 1 ‘My honour,’ he said.\n\\v 2 ‘Yes.’\n'))
+        out = '\n'.join(report.compare(self.dir + '1', self.dir + '2', editions=True))
+        self.assertIn('**honour,’**', out)
+        self.assertNotIn('1:2', out)
+
+    def testCompareWithTag(self):
+        git = ['git', '-C', self.dir, '-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c',
+               'commit.gpgsign=false']
+        write(self.dir, oba=oba('\\v 1 Old.\n'))
+        for command in (['init', '-q'], ['add', '.'], ['commit', '-q', '-m', 'x'], ['tag', '--no-sign', 'v1']):
+            subprocess.run(git + command, check=True)
+        write(self.dir, oba=oba('\\v 1 New.\n'))
+        self.assertIn('* 1:1 ~~Old.~~ **New.**', report.compare(self.dir + '@v1', self.dir))
+        with self.assertRaises(report.ReportError):
+            report.compare(self.dir + '@v2', self.dir)
+
+    def testConsistency(self):
+        write(self.dir, oba=oba('\\v 1 The [us:honor|cth:honour] of a sea-shore.\n\\v [nrsv:2|jps:3] An honor, a seashore.\n'
+                                '\\v 4 Passover passover' + ', Passover' * 25 + '\n'))
+        out = '\n'.join(report.consistency(self.dir, None, TAGS))
+        self.assertIn('| honor | cth has honour | 1 | 1 | Obadiah 1:2 |', out)
+        self.assertIn('| sea-shore | 1 | seashore | 1 |', out)
+        self.assertIn('| Passover | 25 | passover | 1 | Obadiah 1:4 |', out)
+
+    def testBrokenVariant(self):
+        write(self.dir, oba=oba('\\v 1 A [us:b|cth:c\n'))
+        result = subprocess.run([sys.executable, os.path.join(HERE, 'variant', 'variant.py'), '-s', self.dir, '-d',
+                                 self.dir, '-t', 'us', '-b', 'all'], capture_output=True)
+        self.assertEqual(result.returncode, 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

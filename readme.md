@@ -11,6 +11,7 @@ So far there is:
 * *check* - a linter to check for common errors in USFM coding
 * *tranform* - a system to render USFM to a number of other formats such as PDF, markdown and docx.
 * *variant* - a lightweight micro-tool to maintain multiple variants of a text within a single USFM film
+* *report* - reports to help with a translation: progress, comparisons and consistency
 * *verify* - checks that files made by *transform* have exactly the same words and verses as the USFM
 
 These can be accessed through the `usfm-tool` command.
@@ -18,6 +19,19 @@ These can be accessed through the `usfm-tool` command.
 The tools are under the MIT licence.
 
 Documentation is currently, um, somwhat limited... (sorry)
+
+## Reports
+
+    usfm-tools report progress -s /path/to/source -b /path/to/books-in-release
+    usfm-tools report compare --from=/path/to/usfm@2025.6 --to=/path/to/usfm
+    usfm-tools report compare --from=/path/to/us/usfm --to=/path/to/cth/usfm --editions
+    usfm-tools report consistency -s /path/to/source -b /path/to/books-in-release
+
+They write markdown, to a file with `-o`. Use full paths.
+
+* *progress* - verses done in each book, with the base text and status from its `\rem` lines, and any that contradict the text or the list of books in the release
+* *compare* - what changed, verse by verse, and changes made more than once. `@2025.6` is how a directory was at that git tag
+* *consistency* - words marked with `[us:|cth:]` in some places but not others, spelt two ways in one edition, or capitalised differently from usual
 
 ## Tests
 

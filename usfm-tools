@@ -74,8 +74,13 @@ if [ $1 = 'verify' ]; then
     exit 
 fi
 
+if [ $1 = 'report' ]; then
+	uv run --quiet report/report.py "${@:2}"
+    exit 
+fi
+
 #
 # Just in case
 #
-echo Please choose one of 'variant', 'check', 'transform' or 'verify'
+echo Please choose one of 'variant', 'check', 'transform', 'verify' or 'report'
 exit 1

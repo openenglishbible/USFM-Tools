@@ -70,7 +70,7 @@ def parseString(unicodeString):
     except Exception as e:
         log('ERROR', e)
         log('ERROR', repr(unicodeString[:50]))
-        sys.exit()
+        sys.exit(1)
     return tokens
 
 
@@ -87,7 +87,7 @@ def render(unicodeString, tags):
         else:
             log('ERROR', type(e))
             log('ERROR', 'WTF?')
-            sys.exit()
+            sys.exit(1)
     return r
 
 
@@ -111,7 +111,7 @@ def listChanges(unicodeString, tags):
         else:
             log('ERROR', type(e))
             log('ERROR', 'WTF?')
-            sys.exit()
+            sys.exit(1)
     return r
 
 
