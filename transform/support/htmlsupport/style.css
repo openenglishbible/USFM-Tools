@@ -41,7 +41,7 @@
         --bg: #ffffff;
         --text: #202020;
         --accent: green;
-        --muted: gray;
+        --muted: #666666;
         --submenu-bg: #E6FAE6;
         --submenu-text: black;
         --notebox-text: #444444;
@@ -94,7 +94,7 @@
         --bg: #f5ecd9;
         --text: #443b30;
         --accent: #33691e;
-        --muted: #7d7160;
+        --muted: #675b4a;
         --submenu-bg: #ebdfc4;
         --submenu-text: #443b30;
         --notebox-text: #574c3e;
@@ -374,12 +374,12 @@
         }
 
         #nav-menu li.label1 {
-            color: #999999;
+            color: var(--muted);
             font-size: 140%;
         }
 
         #nav-menu li.label2 {
-            color: #999999;
+            color: var(--muted);
             padding-left: 1em;
             font-size: 120%;
         }
