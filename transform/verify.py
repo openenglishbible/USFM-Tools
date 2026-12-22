@@ -362,8 +362,8 @@ def readTypst(path):
     text = text[text.index('\n#let mark('):]
     text = text[text.index('\n)\n') + 3:]
     text = re.sub(r'^#(pagebreak|bookmk|outline|v|place)\b.*$', '', text, flags=re.M)
-    text = re.sub(r'^#align\(center, (move\(.*|text\(size: 14pt\).*)$', '', text, flags=re.M)
-    text = re.sub(r'^#\[#metadata.*$', '', text, flags=re.M)
+    text = re.sub(r'^#align\(center, (move\(.*|text\(size: (14pt|1\.4em)\).*)$', '', text, flags=re.M)
+    text = re.sub(r'^(#\[#metadata|#context|//).*$', '', text, flags=re.M)
     text = re.sub(r'#C\(\d+, "[^"]*"\);', ' ', text)
     text = re.sub(r'#V\(\d+, "([^"]*)"\);', lambda m: verseMark(m.group(1)), text)
     text = text.replace('#h(0.25em)', '')
@@ -392,6 +392,29 @@ def readTypst(path):
     return words(''.join(out))
 
 
+def readOsis(path):
+    """ Front matter is not included """
+    space = '{http://www.bibletechnologies.net/2003/OSIS/namespace}'
+    blocks = {'title', 'p', 'l', 'note', 'div', 'chapter', 'lg'}
+    out = []
+
+    def read(element):
+        tag = element.tag.replace(space, '')
+        if tag == 'header':
+            return
+        gap = ' ' if tag in blocks else ''
+        if tag == 'verse' and element.get('osisID'):
+            out.append(verseMark(element.get('n')))
+        out.append(gap + (element.text or ''))
+        for child in element:
+            read(child)
+            out.append(child.tail or '')
+        out.append(gap)
+
+    read(ET.parse(path).getroot())
+    return words(''.join(out))
+
+
 #
 #   Comparing
 #
@@ -406,6 +429,9 @@ FORMATS = {
     '.docx': (readDocx, {}),
     '.txt': (readPlainText, {'numbers': False}),
     '.typ': (readTypst, {}),
+    '.osis.xml': (readOsis, {'front': False}),
+    '.print.typ': (readTypst, {}),
+    '.largeprint.typ': (readTypst, {}),
     '.accordance.txt': (readAccordance, {'headings': False, 'references': False, 'titles': True, 'ranges': False}),
     '.csv': (readCsv, {'headings': False, 'notes': False, 'titles': True}),
     '.json': (readJson, {'headings': False, 'notes': False, 'titles': True}),

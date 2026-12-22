@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 USFM = os.path.join(ROOT, 'tests', 'usfm')
@@ -31,10 +32,18 @@ frontLogo = %s
 [Typst]
 bodyFont = Libertinus Serif
 saveTypst = true
+[LargePrint]
+# Few enough to need volumes
+maxPages = 8
 """ % os.path.join(ROOT, 'transform', 'support', 'htmlsupport', 'favicon.svg')
 
 TARGETS = {'md': '.md', 'singlehtml': '.html', 'html': '_html', 'epub': '.epub', 'rtf': '.rtf', 'docx': '.docx',
-           'ascii': '.txt', 'accordance': '.accordance.txt', 'csv': '.csv', 'json': '.json', 'typst': '.typ'}
+           'ascii': '.txt', 'accordance': '.accordance.txt', 'csv': '.csv', 'json': '.json', 'typst': '.typ',
+           'print': '.print.typ', 'largeprint': '.largeprint.typ', 'osis': '.osis.xml', 'sword': '.sword.zip'}
+
+# What some of them need
+PROGRAMS = {'typst': ('TYPST', 'typst'), 'print': ('TYPST', 'typst'), 'largeprint': ('TYPST', 'typst'),
+            'sword': ('OSIS2MOD', 'osis2mod')}
 
 
 class TestFormats(unittest.TestCase):
@@ -48,7 +57,7 @@ class TestFormats(unittest.TestCase):
             f.write(CONFIG)
         cls.running = {}
         for target in TARGETS:
-            if target == 'typst' and not shutil.which(os.environ.get('TYPST', 'typst')):
+            if target in PROGRAMS and not shutil.which(os.environ.get(*PROGRAMS[target])):
                 continue
             cls.running[target] = subprocess.Popen(
                 [sys.executable, TRANSFORM, '--target=' + target, '--usfmDir=' + USFM, '--builtDir=' + cls.built,
@@ -65,10 +74,26 @@ class TestFormats(unittest.TestCase):
         output, status = self.results[target]
         self.assertEqual(status, 0, output)
         ending = TARGETS[target]
+        if target == 'sword':
+            # Made from the OSIS, so only see that it is all there
+            with zipfile.ZipFile(os.path.join(self.built, 'Test' + ending)) as z:
+                self.assertIn('[Test]', z.read('mods.d/test.conf').decode())
+                self.assertIn('modules/texts/ztext/test/nt.bzz', z.namelist())
+            return
         read, options = verify.FORMATS[ending]
         expected = verify.readUsfm(USFM, **options)
         self.assertGreater(len(expected), 100)
         self.assertIsNone(verify.difference(expected, read(os.path.join(self.built, 'Test' + ending))))
+
+    def testVolumes(self):
+        if 'largeprint' not in self.results:
+            self.skipTest('typst is not installed')
+        output, status = self.results['largeprint']
+        built = os.listdir(self.built)
+        self.assertIn('Test.largeprint-1.pdf', built, output)
+        self.assertIn('Test.largeprint-2.pdf', built, output)
+        self.assertNotIn('Test.largeprint.pdf', built)
+        self.assertIn('Test.print.pdf', built)
 
     def testVerifyFindsMistakes(self):
         # Joined words, a missing word and a wrong verse number

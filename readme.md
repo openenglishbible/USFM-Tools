@@ -20,6 +20,20 @@ The tools are under the MIT licence.
 
 Documentation is currently, um, somwhat limited... (sorry)
 
+## Formats
+
+`usfm-tools transform --target=` can be:
+
+* *typst* - PDF for reading on screen
+* *print* - PDF to be printed and bound as a book, with no cover
+* *largeprint* - the same in 18 point type, in several volumes if need be
+* *epub*, *html* (a website), *singlehtml*, *docx*, *rtf*, *md*, *ascii*
+* *accordance*, *csv*, *json* - verse by verse
+* *osis* - OSIS XML
+* *sword* - a module for SWORD programs, such as Xiphos and And Bible. Needs `osis2mod`, from `brew install sword`
+
+Settings are described in `transform/default.config`.
+
 ## Reports
 
     usfm-tools report progress -s /path/to/source -b /path/to/books-in-release
@@ -38,7 +52,7 @@ They write markdown, to a file with `-o`. Use full paths.
     uv run python -m unittest discover -s check
     uv run python -m unittest discover -s tests
 
-The second builds a small made-up text in every format and verifies each one. The Typst test needs `typst` to be installed, and is skipped if it is not.
+The second builds a small made-up text in every format and verifies each one. The PDF tests need `typst` to be installed, and the SWORD test needs `osis2mod`. They are skipped if those are missing.
 
 ## Status
 

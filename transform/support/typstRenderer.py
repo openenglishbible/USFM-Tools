@@ -211,7 +211,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
         return ('#align(center, move(dx: 0.25in, dy: -0.15in, image("cover.png", width: 4.8in)))\n'
                 '#pagebreak()\n')
 
-    def compile(self):
+    def typst(self):
         binary = os.environ.get('TYPST') or self.config.get('Typst', 'binary')
         typst = binary if os.path.isabs(binary) and os.path.exists(binary) \
             else shutil.which(binary)
@@ -219,6 +219,10 @@ class Renderer(abstractRenderer.AbstractRenderer):
             raise RuntimeError('typst binary "%s" not found: install typst, '
                                'set [Typst] binary in the config, or set TYPST'
                                % binary)
+        return typst
+
+    def compile(self):
+        typst = self.typst()
         cmd = [typst, 'compile'] + self.fontOptions(typst)
         cmd += [self.typFilename, self.outputFilename]
         pp = subprocess.run(cmd, capture_output=True, text=True)
