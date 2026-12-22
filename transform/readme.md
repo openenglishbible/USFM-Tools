@@ -13,8 +13,8 @@ It is primarily used for the Open English Bible, and may need adjustment if used
     Install Typst for PDF output (--target=typst):
     https://typst.app
     
-    Install Calibre for ePub output:
-    http://calibre-ebook.com
+    Optionally, install EPUBCheck to check ePub output (--target=epub):
+    https://www.w3.org/publishing/epubcheck/
     
 # Get code
 
