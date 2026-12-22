@@ -5,17 +5,9 @@ import os
 import shutil
 import glob
 import html
-import re
 
 import abstractRenderer
 import books
-
-# render_text pads every token with spaces, which strands punctuation after
-# closing inline tags ("Lord </span> ,"); this rejoins it to the preceding
-# word. The ’ branch covers split possessives and contractions
-# ("Lord </span> 's") without touching opening quotes (always ‘).
-punctuationGap = re.compile(
-    r'[ \t\n]+((?:</(?:span|i|b|em)>)*(?:[,;.:!?]|’(?=(?:s|t|ll|ve|re|d|m)\b)))')
 
 
 #
@@ -148,14 +140,6 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def cleanHTML(self, t):
         c = t
         c = c.replace(r'~', '&nbsp;')
-        # Repeat until stable: a gap like "word </span> ," needs one pass for
-        # the space before the comma and another for the one before the tag.
-        while True:
-            c2 = punctuationGap.sub(r'\1', c)
-            if c2 == c:
-                break
-            c = c2
-
         c = c.replace(r'{{{navmarker}}}', 'Go to...')
         c = c.replace('{{{translationname}}}', self.config.get('General','name'))
         c = c.replace(r'{{{websiteURL}}}',self.config.get('HTML','websiteURL'))
@@ -248,8 +232,9 @@ class Renderer(abstractRenderer.AbstractRenderer):
                 + contents + '<span>' + nxt + '</span></div>\n')
 
     def writeChapterMarker(self):
-        self.write(self.cachedChapterMarker)
-        self.cachedChapterMarker = ''
+        if self.cachedChapterMarker:
+            self.write(self.cachedChapterMarker + '\n')
+            self.cachedChapterMarker = ''
 
     def writeIndent(self, level):
         self.write('\n<p class="indent' + str(level) + '">')
@@ -329,9 +314,9 @@ class Renderer(abstractRenderer.AbstractRenderer):
         text = html.escape(token.value, quote=False)
         if self.firstParagraphInBook:
             v = text.lstrip() or text
-            self.write('<span class="dropcap">' + v[0] + '</span>' + v[1:] + ' ')
+            self.write('<span class="dropcap">' + v[0] + '</span>' + v[1:])
         else:
-            self.write(" " + text + " ")
+            self.write(text)
         self.firstParagraphInBook = False
 
     def render_m(self, token):       self.render_p(token)
