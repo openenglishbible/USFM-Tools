@@ -91,7 +91,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
         
     def bookList(self, s, f):
         h = ''
-        for b in range(s, f):
+        for b in range(s, f + 1):
             if books.silNames[b] in self.booksUsfm:
                 h = h + '\n<p class="indent-1"><a href="#' + str(b).zfill(3) + '">' + books.bookNames[b - 1].replace(' ', '&nbsp;') + '</a></p>'
             else:
