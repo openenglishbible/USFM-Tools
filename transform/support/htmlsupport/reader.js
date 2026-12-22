@@ -42,11 +42,26 @@
             }
         }
     }
+    // Move a footnote down where it would run into the one above. On narrow
+    // screens notes open inline instead, so need no adjustment.
+    function spaceNotes() {
+        var notes = Array.prototype.slice.call(document.querySelectorAll('.rightnote'));
+        notes.forEach(function (n) { n.style.marginTop = ''; });
+        if (!notes.length || getComputedStyle(notes[0]).position !== 'absolute') { return; }
+        var boxes = notes.map(function (n) { return n.getBoundingClientRect(); });
+        var bottom = -Infinity;
+        notes.forEach(function (n, i) {
+            var shift = Math.max(0, bottom - boxes[i].top);
+            if (shift) { n.style.marginTop = shift + 'px'; }
+            bottom = boxes[i].bottom + shift + 6;
+        });
+    }
+    function spaceMargins() { spaceNumbers(); spaceNotes(); }
     document.addEventListener('DOMContentLoaded', function () {
-        spaceNumbers();
-        if (document.fonts && document.fonts.ready) { document.fonts.ready.then(spaceNumbers); }
+        spaceMargins();
+        if (document.fonts && document.fonts.ready) { document.fonts.ready.then(spaceMargins); }
         // Any reflow of the text (window, font, opened note) changes the body size
-        if (window.ResizeObserver) { new ResizeObserver(spaceNumbers).observe(document.body); }
+        if (window.ResizeObserver) { new ResizeObserver(spaceMargins).observe(document.body); }
     });
 
     // Remember how far down the page the reader was, per book.
