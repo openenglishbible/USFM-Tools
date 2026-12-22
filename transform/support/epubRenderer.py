@@ -144,7 +144,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
         h = h.replace('{{{otlinks}}}', self.bookList(1, 39))
         h = h.replace('{{{ntlinks}}}', self.bookList(40, 66))
         self.f.write(h)
-        self.f.write('<p>Draft built ' + datetime.date.today().strftime("%A, %d %B %Y") + '</p>\n\n')
+        self.f.write('<p>Built ' + datetime.date.today().strftime("%A, %d %B %Y") + '</p>\n\n')
         self.run(order)
         
         self.f.write('<h1 class="chapter" id="fn">Footnotes</h1>')
