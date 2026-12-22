@@ -544,3 +544,22 @@
             width: 2.5rem;
         }
     }
+
+
+    /* Printing: just the text, in black on white */
+    @media print {
+        :root {
+            color-scheme: light !important;
+            --bg: #ffffff !important;
+            --text: #000000 !important;
+            --accent: #000000 !important;
+            --muted: #555555 !important;
+            --logo-invert: 0 !important;
+        }
+        #toolbar, #nav-menu, #navform, .chapternav, .booknav {
+            display: none;
+        }
+        h1, h2, h3, h4 {
+            break-after: avoid;
+        }
+    }
