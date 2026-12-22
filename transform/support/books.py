@@ -2,6 +2,7 @@
 #
 
 import os
+import re
 import sys
 
 # LOGGING
@@ -423,6 +424,24 @@ def silNameForBookKey(bk):
 def accordanceNameForBookKey(bk):
     return accordanceNames[int(bk) - 1]
     
+def addMissingID(fname, usfm):
+    """
+    Partial books may have no \\id line. If the file name is exactly that of a
+    known book (eg '13-1 Chronicles.usfm') supply the missing header from it.
+    """
+    m = re.match(r'(\d\d)-(.+)\.usfm$', fname)
+    if usfm.startswith('\\id ') or not m:
+        return usfm
+    number, name = int(m.group(1)), m.group(2)
+    if not (1 <= number <= len(bookNames) and bookNames[number - 1] == name):
+        return usfm
+    sil = silNames[number]  # silNames starts with FRT
+    sharedLogger.currentLogger.info('No \\id line in ' + fname + ' - treating as ' + sil)
+    header = '\\id ' + sil + '\n'
+    if not re.search(r'^\\h ', usfm, re.M):
+        header = header + '\\h ' + name + '\n'
+    return header + usfm
+
 def loadBooks(path):
     logger = sharedLogger.currentLogger
     books = {}
@@ -431,7 +450,7 @@ def loadBooks(path):
     for fname in dirList:
       try:
           f = open(path + '/' + fname,'r')
-          usfm = f.read()
+          usfm = addMissingID(fname, f.read())
           if usfm[:4] == r'\id ' and usfm[4:7] in silNames:
               logger.debug('Loaded ' + fname + ' as ' + usfm[4:7])
               books[bookID(usfm)] = usfm
