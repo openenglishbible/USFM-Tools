@@ -123,6 +123,12 @@ class Renderer(abstractRenderer.AbstractRenderer):
                 margin-top:1em;
                 margin-bottom: 1em;
             }
+            .s2 {
+                font-style:italic;
+                text-indent: 0em;
+                margin-top:1em;
+                margin-bottom: 1em;
+            }
             </style>
             
         </head>
@@ -223,7 +229,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
         self.write('\n\n<p class="s1">' + token.getValue() + '</p>')
     def render_s2(self, token):
         self.indentFlag = False
-        self.write('\n\n<p align="center">----</p>')
+        self.write('\n\n<p class="s2">' + token.value + '</p>')
     def render_c(self, token):
         self.cc = token.value
         self.write('<a id="' + self.cb + '-' + self.cc + '"></a>')

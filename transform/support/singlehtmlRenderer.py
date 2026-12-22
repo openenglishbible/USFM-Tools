@@ -139,7 +139,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
         self.write('\n\n<h5>' + token.getValue() + '</h5>')
     def render_s2(self, token):
         self.indentFlag = False
-        self.write('\n\n<p align="center">----</p>')
+        self.write('\n\n<h6>' + token.value + '</h6>')
     def render_c(self, token):
         self.cc = token.value.zfill(3)
         self.write('\n\n<p class="c-num">[' + self.bookname + ' ' + token.value + ']</p>')
