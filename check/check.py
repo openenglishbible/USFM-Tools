@@ -18,19 +18,18 @@ import usfmtc
 from usfmtc.versification import cached_versification
 
 # A new paragraph or line of poetry, which text can follow
-PARAGRAPHS = {'p', 'm', 'pmo', 'pmc', 'pmr', 'mi', 'cls', 'pc', 'pr', 'nb', 'd', 'tr', 'ip'}
-PARAGRAPHS |= {m + n for m in ('pi', 'li', 'ph', 'q', 'qm', 'io') for n in ('', '1', '2', '3', '4')}
-PARAGRAPHS |= {'iot'}
+PARAGRAPHS = {'p', 'm', 'pmo', 'pmc', 'pmr', 'mi', 'cls', 'pc', 'pr', 'nb', 'd', 'tr', 'ip', 'ipi', 'im', 'imi', 'iex', 'ie', 'lh', 'lf', 'qd'}
+PARAGRAPHS |= {m + n for m in ('pi', 'li', 'ph', 'q', 'qm', 'io', 'ili', 'iq') for n in ('', '1', '2', '3', '4')}
 # Whole lines, which end the paragraph before them
-LINES = {'sr', 'r', 'mr', 'sp', 'cl', 'cp', 'cd', 'qr', 'qc', 'qa', 'lit', 'periph'}
-LINES |= {m + n for m in ('mt', 'mte', 'ms', 's', 'is') for n in ('', '1', '2', '3')}
+LINES = {'iot', 'imte', 'sr', 'r', 'mr', 'sp', 'cl', 'cp', 'cd', 'qr', 'qc', 'qa', 'lit', 'periph'}
+LINES |= {m + n for m in ('mt', 'mte', 'ms', 's', 'is', 'imt') for n in ('', '1', '2', '3')}
 # Not part of the text
 METADATA = {'usfm', 'id', 'ide', 'sts', 'rem', 'h', 'h1', 'h2', 'h3', 'toc1', 'toc2', 'toc3'}
-BREAKS = {'b', 'pb'}
+BREAKS = {'b', 'pb', 'ib'}
 NOTES = {'f', 'fe', 'x'}
 # Parts of a note, which do not need to be closed
 NOTE_PARTS = {'fr', 'ft', 'fk', 'fq', 'fqa', 'fl', 'fp', 'fv', 'fm', 'fdc', 'xo', 'xt', 'xk', 'xq', 'xot', 'xnt', 'xdc'}
-STYLES = {'add', 'bk', 'dc', 'k', 'nd', 'ord', 'pn', 'qt', 'sig', 'sis', 'tl', 'wj', 'em', 'bd', 'it', 'bdit',
+STYLES = {'add', 'bk', 'dc', 'k', 'nd', 'ord', 'pn', 'qt', 'sig', 'sls', 'tl', 'wj', 'em', 'bd', 'it', 'bdit',
           'no', 'sc', 'qs', 'qac', 'rq', 'ca', 'va', 'vp', 'ior', 'fig', 'ndx', 'pro', 'w', 'wg', 'wh'}
 TABLE_CELLS = {m + n for m in ('th', 'thr', 'tc', 'tcr') for n in '12345'}
 

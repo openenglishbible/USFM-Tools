@@ -66,7 +66,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def render_mt1(self, token):     self.write('\n\n' + token.value + '\n' + ('=' * len(token.value)) + '\n')
     def render_mt2(self, token):     self.write('\n\n' + token.value + '\n' + ('-' * len(token.value)) + '\n')
     def render_mt3(self, token):     self.write('\n\n### ' + token.value + ' ###\n')
-    def render_ms(self, token):      self.write('\n\n### ' + token.value + ' ###\n')
+    def render_ms1(self, token):      self.write('\n\n### ' + token.value + ' ###\n')
     def render_ms2(self, token):     self.write('\n\n#### ' + token.value + ' ####\n')
     def render_s1(self, token):      self.qStatus = OUT ; self.write('\n\n##### ' + token.value + ' #####\n\n')
     def render_s2(self, token):      self.qStatus = OUT ; self.write('\n\n###### ' + token.value + ' ######\n\n')
@@ -85,7 +85,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def render_q2(self, token):      self.write('\n|    ') 
     def render_q3(self, token):      self.write('\n|      ') 
     def render_nb(self, token):      self.write('\n|  ') 
-    def render_li(self, token):      self.write('* ')
+    def render_li(self, token):      self.qStatus = OUT ; self.write('\n\n* ')
     def render_pbr(self, token):     self.write('\n')
     
     def render_f_s(self,token):       self.write('^[')

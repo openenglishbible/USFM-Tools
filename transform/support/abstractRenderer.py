@@ -4,6 +4,7 @@
 import sharedLogger
 
 import books
+import fallbacks
 import parseUsfm
 
 
@@ -45,11 +46,19 @@ class AbstractRenderer(object):
                                 ' (%d carried text that was lost)'
                                 % (summary, len(self.unhandledLost)))
             
+    def supports(self, marker):
+        """ Does this renderer have its own way of doing this marker? If not, see fallbacks.py """
+        for name in ('render_' + marker + ending for ending in ('', '_s', '1')):
+            if getattr(type(self), name, None) not in (None, getattr(AbstractRenderer, name, None)):
+                return True
+        # The basic ones of these are here because no format has to do anything
+        return marker in ('id', 'ide', 'h', 'usfm', 'sts', 'rem', 'toc1', 'toc2', 'toc3')
+
     def renderBook(self, bookName):
         if bookName in self.booksUsfm:
             self.logger.debug('Rendering ' + bookName)
             tokens = parseUsfm.parseString(self.booksUsfm[bookName])
-            for t in tokens: t.renderOn(self)
+            for t in fallbacks.prepare(tokens, self.supports): t.renderOn(self)
             self.logger.debug('Rendered  ' + bookName)
 
     def render_periph(self, token): return self.render_unhandled(token)

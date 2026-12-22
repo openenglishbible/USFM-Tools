@@ -233,8 +233,10 @@ class Renderer(typstRenderer.Renderer):
                 size += length
             return volumes + [(first, len(lengths))]
 
+        # A book that is too long by itself still has to go somewhere
+        room = max(room, max(lengths))
         fewest = len(fill(room))
-        return next(v for v in (fill(limit) for limit in range(max(lengths), max(room, max(lengths)) + 1))
+        return next(v for v in (fill(limit) for limit in range(max(lengths), room + 1))
                     if len(v) == fewest)
 
     #

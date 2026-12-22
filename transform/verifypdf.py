@@ -15,8 +15,8 @@ import re
 import subprocess
 import unicodedata
 
-METADATA = {'id', 'ide', 'usfm', 'sts', 'rem', 'h', 'h1', 'h2', 'h3', 'toc1', 'toc2', 'toc3'}
-TITLES = re.compile(r'(mt|ms|s)[0-9]?$')
+from markers import HEADING, METADATA, NOTES, pieces
+
 # Where the numbers are to the left of the text, they end before here, in points
 MARGIN = 0.7 * 72
 
@@ -41,18 +41,16 @@ class Expected:
         self.afterTitle = 0     # where to say which volume it is
         chapter, note = '', None
         titlePage = False
-        for m in re.finditer(r'\\(\+?[a-z]+[0-9]?)(\*| ?)([^\\]*)', usfm):
-            marker, closing, content = m.group(1).lstrip('+'), m.group(2) == '*', m.group(3)
+        for marker, closing, content in pieces(usfm):
             if marker == 'h':
                 self.name = content.strip()
-            if marker in METADATA:
-                continue
             if marker == 'periph':
                 if titlePage:
                     self.afterTitle = len(self.body)
                 titlePage = content.strip() == 'Title Page'
+            if marker in METADATA:
                 continue
-            if TITLES.match(marker) and content.split('\n')[0].strip() == '~':
+            if HEADING.match(marker) and content.split('\n')[0].strip() == '~':
                 content = content.partition('\n')[2]
             elif marker == 'c':
                 chapter = content.strip()
@@ -65,11 +63,11 @@ class Expected:
                     self.numbers += shown
                 else:
                     self.body += shown
-            elif marker == 'f' and not closing:
+            elif marker in NOTES and not closing:
                 note = ''
                 self.body.append(None)
                 continue
-            elif marker == 'f':
+            elif marker in NOTES:
                 self.notes.append(note)
                 note = None
             if note is None:

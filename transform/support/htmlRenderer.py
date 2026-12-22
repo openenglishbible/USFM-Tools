@@ -66,7 +66,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
         self.close()
         for f in glob.glob(os.path.dirname(os.path.realpath(__file__)) + '/htmlsupport/*'):
             if os.path.isdir(f):
-                shutil.copytree(f, self.outputDir + '/' + f.split('/')[-1])
+                shutil.copytree(f, self.outputDir + '/' + f.split('/')[-1], dirs_exist_ok=True)
             else:
                 shutil.copy(f, self.outputDir + '/')
         shutil.copy(self.config.get('HTML','frontlogo'), self.outputDir + '/')
@@ -274,7 +274,8 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def render_p(self, token):
         self.write('\n<!-- ' + self.cc + ' ' + self.cv + ' -->\n')
         self.indentFlag = False
-        if self.cc == '001' and self.cv == '001' and self.firstParagraphInBook:
+        if self.cc == '001' and self.cv == '001' and self.firstParagraphInBook \
+                and (self.chaptersSeen or self.cb == '000'):       # not in an introduction
             self.write('\n\n<p class="smallcappara">')
         else:
             self.write('\n\n<p>')
@@ -323,12 +324,13 @@ class Renderer(abstractRenderer.AbstractRenderer):
 
     def render_text(self, token):
         text = html.escape(token.value, quote=False)
-        if self.firstParagraphInBook:
+        introduction = not self.chaptersSeen and self.cb != '000'
+        if self.firstParagraphInBook and not introduction:
             v = text.lstrip() or text
             self.write('<span class="dropcap">' + v[0] + '</span>' + v[1:])
         else:
             self.write(text)
-        self.firstParagraphInBook = False
+        self.firstParagraphInBook = self.firstParagraphInBook and introduction
 
     def render_m(self, token):       self.render_p(token)
     def render_pi(self, token):
@@ -358,7 +360,6 @@ class Renderer(abstractRenderer.AbstractRenderer):
 
     def render_is1(self, token):    self.render_s1(token)
     def render_ip(self, token):     self.render_p(token)
-    def render_iot(self, token):    self.render_q(token)
     def render_io1(self, token):    self.render_q2(token)
     
     def render_f_s(self, token):

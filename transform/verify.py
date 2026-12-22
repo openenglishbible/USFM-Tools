@@ -32,6 +32,7 @@ from html.parser import HTMLParser
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), d) for d in ('support', '.')]
 import books
 import verifypdf
+from markers import HEADING, INLINE, METADATA, NOTES, REFERENCES, pieces
 
 import usfmtc
 
@@ -61,11 +62,6 @@ def readFile(path, encoding='utf-8'):
 #   The USFM
 #
 
-METADATA = {'id', 'ide', 'usfm', 'sts', 'rem', 'h', 'h1', 'h2', 'h3', 'toc1', 'toc2', 'toc3', 'periph'}
-HEADINGS = {m + n for m in ('mt', 'ms', 's') for n in ('', '1', '2', '3')}
-INLINE = {'nd', 'wj', 'em', 'qs', 'it', 'sc', 'ft', 'fk', 'fq'}
-
-
 def readUsfm(directory, headings=True, notes=True, references=True, numbers=True, titles=False,
              ranges=True, front=True):
     """ titles: psalm titles are verse 0. ranges: verse 4-5 is not just 4 """
@@ -80,11 +76,10 @@ def readUsfm(directory, headings=True, notes=True, references=True, numbers=True
         if code not in text or (code == 'FRT' and not (headings and front)):
             continue
         inNote = inVerse = False
-        for m in re.finditer(r'\\(\+?[a-z]+[0-9]?)(\*| ?)([^\\]*)', text[code]):
-            marker, closing, content = m.group(1).lstrip('+'), m.group(2) == '*', m.group(3)
+        for marker, closing, content in pieces(text[code]):
             if marker in METADATA:
                 continue
-            elif marker in HEADINGS:
+            elif HEADING.match(marker):
                 # A heading is one line, so anything after that is text
                 heading, _, content = content.partition('\n')
                 if headings and heading.strip() != '~':
@@ -97,11 +92,11 @@ def readUsfm(directory, headings=True, notes=True, references=True, numbers=True
                 if numbers:
                     out.append(verseMark(number if ranges else number.split('-')[0]))
                 inVerse = True
-            elif marker == 'f':
+            elif marker in NOTES:
                 inNote = not closing
                 content = content if closing else ''
                 out.append(' ' if notes else '')
-            elif marker == 'fr':
+            elif marker in REFERENCES:
                 content = content if references else ''
             elif marker == 'd' and titles:
                 out.append(verseMark('0'))
@@ -115,15 +110,17 @@ def readUsfm(directory, headings=True, notes=True, references=True, numbers=True
 
 def readUsfmtc(directory):
     """ The same, using usfmtc. It leaves out the front matter. """
-    skipped = {'h', 'h1', 'h2', 'h3', 'ide', 'usfm', 'sts', 'rem', 'toc1', 'toc2', 'toc3'}
+    skipped = {'h', 'h1', 'h2', 'h3', 'ide', 'usfm', 'sts', 'rem', 'toc1', 'toc2', 'toc3',
+               'cp', 'pro', 'ndx'}
     blocks = {'para', 'chapter', 'note', 'table', 'row', 'cell'}
     text = {}
 
     def read(element, out):
-        if element.tag != 'book' and element.get('style') not in skipped:
+        if element.tag not in ('book', 'figure') and element.get('style') not in skipped:
             space = ' ' if element.tag in blocks else ''
             if element.tag == 'verse' and element.get('number'):
                 out.append(verseMark(element.get('number')))
+                out += ['(%s) ' % element.get(n) for n in ('altnumber', 'pubnumber') if element.get(n)]
             out.append(space + (element.text or ''))
             for child in element:
                 read(child, out)

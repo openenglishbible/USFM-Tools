@@ -30,6 +30,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
         self.infootnote = False
         self.verseHadContent = True
         self.beforeFirstVerse = True
+        self.inIntroduction = False
         self.needsParagraph = True
         self.inEmphasis = False
         self.title = None  # text of a psalm title, while in one
@@ -48,16 +49,19 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def write(self, s):
         if self.title is not None:
             self.title += s
-        elif not self.beforeFirstVerse:
+        elif not self.beforeFirstVerse and not self.inIntroduction:
             self.f.write(s)
             
     #   TOKENS
 
     def render_id(self, token): 
+        self.endTitle()
         self.cb = books.bookKeyForIdValue(token.value)
+        self.inIntroduction = True      # which is left out
     def render_c(self, token):
         self.endTitle()
         self.cc = token.value.zfill(3)
+        self.inIntroduction = False
     def render_v(self, token):
         self.endTitle()
         self.cv = token.value.zfill(3)

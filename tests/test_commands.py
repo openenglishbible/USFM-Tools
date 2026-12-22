@@ -39,16 +39,7 @@ class TestCommands(unittest.TestCase):
             self.assertIn('From My Config', f.read())
         status, output = self.run_('verify', '--usfmDir=in', '--builtDir=out', '--name=T')
         self.assertEqual(status, 0, output)
-        self.assertIn('4 files:', self.run_('check', '-s', 'in')[1])
-
-    def testLostText(self):
-        with open(os.path.join(self.dir, 'in', '42-Luke.usfm'), encoding='utf-8') as f:
-            usfm = f.read()
-        self.write('in/42-Luke.usfm', usfm + '\n\\r (Matthew 1:1)\n')
-        status, output = self.transform('md')
-        self.assertEqual(status, 1, output)
-        self.assertIn("does not support \\r: '(Matthew 1:1)'", output)
-        self.assertEqual(self.transform('md', '--lenient')[0], 0)
+        self.assertIn('5 files:', self.run_('check', '-s', 'in')[1])
 
     def testUnreadableBook(self):
         with open(os.path.join(self.dir, 'in', '42-Luke.usfm'), 'ab') as f:

@@ -27,7 +27,6 @@ class Renderer(abstractRenderer.AbstractRenderer):
         # Flags
         self.d = False
         self.narrower = False
-        self.inX = False
         self.inND = False
 
     def render(self):
@@ -86,8 +85,6 @@ class Renderer(abstractRenderer.AbstractRenderer):
         
     def escape(self, text):
         t = text
-        if self.inX:
-            return ''
         t = t.upper() if self.inND else t
         return t
         
@@ -130,18 +127,12 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def render_q2(self, token):      self.f.write(self.stopD() + self.startNarrower(2))
     def render_q3(self, token):      self.f.write(self.stopD() + self.startNarrower(3))
     def render_nb(self, token):      self.f.write(self.stopD() + self.stopNarrower() + "\n\n")
-    def render_li(self, token):      self.f.write(' ')
     def render_d(self, token):       self.f.write(self.startD())
-    def render_sp(self, token):      self.f.write(self.startD())
 
     def render_pbr(self, token):      self.f.write('\n')
     
     def render_nd_s(self, token):     self.inND = True
     def render_nd_e(self, token):     self.inND = False
-
-    # Ignore...
-    def render_x_s(self,token):       self.inX = True
-    def render_x_e(self,token):       self.inX = False
 
     # Irrelevant
     def render_pb(self,token):       pass

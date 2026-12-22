@@ -34,7 +34,7 @@ Documentation is currently, um, somwhat limited... (sorry)
 
 Settings are described in `transform/default.config`.
 
-The build fails if a format does not support a marker and would lose its text. `--lenient` allows it.
+A marker that a format does not support is treated as the nearest one that it does: see `transform/support/fallbacks.py`. If text would still be lost the build fails, unless there is `--lenient`.
 
 ## Reports
 

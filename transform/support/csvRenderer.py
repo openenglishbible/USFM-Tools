@@ -76,7 +76,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def render_text(self, token):
         if self.inVerse:
             self.add(token.value.replace('~', ' ').upper() if self.inName else token.value.replace('~', ' '))
-        elif self.book and token.value.strip() and not self.inFootnote:
+        elif self.book and self.chapter and token.value.strip() and not self.inFootnote:
             self.logger.warning('Text outside a verse in %s %s: %r' % (self.book, self.chapter, token.value))
             self.unhandledLost.append(('text', token.value))
 
@@ -93,6 +93,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
     render_periph = render_mt1 = render_mt2 = render_mt3 = ignore
     render_ms1 = render_ms2 = render_mr = render_r = render_sp = ignore
     render_s1 = render_s2 = render_s3 = ignore
+    render_sc_s = render_sc_e = ignore
     render_fr = render_fr_e = render_ft = render_ft_e = ignore
     render_fk = render_fk_e = render_fq = render_fq_e = render_xo = render_xt = ignore
     render_wj_s = render_wj_e = render_qs_s = render_qs_e = ignore

@@ -1,0 +1,43 @@
+\id RUT
+\h Ruth
+\mt Ruth
+\imt About Ruth
+\ip An introduction to it.
+\iot Outline
+\io1 The first part \ior (1:1-3)\ior*
+\io1 The second part
+\c 1
+\ms The Whole Book
+\mr (Ruth 1-4)
+\s A Heading
+\r (Judges 1:1)
+\p
+\v 1 Words that are \add added\add*, from \bk a book\bk*, in \tl Greek\tl*, \it italic\it*, \bd bold\bd*, \bdit both\bdit*, or \sc small\sc*.
+\v 2 A \pn Name\pn*, a \k key word\k*, a \w gnat|strong="G2971"\w*, \qt quoted\qt*, and \wj words \+add of\+add* his\wj*.\x - \xo 1:2 \xt Judges 1:1; 2:3.\x*
+\v 3 A list:\f + \fr 1:3 \fq A list \ft of things.\f*
+\li1 one thing,
+\li1
+\v 4 another thing,
+\li2 and a smaller thing.
+\pi1 An indented paragraph.
+\v 5 \va 6\va* A verse with another number.
+\pmo A letter begins
+\pmc and closes.
+\pc In the middle.
+\mi Indented.
+\sp The Singer
+\q1
+\v 6 A line,
+\q4 a very indented one,
+\qr and one on the right.
+\qc One in the centre.
+\qa Aleph
+\qm1
+\v 7 A quoted line.
+\s3 A Small Heading
+\tr \th1 Tribe \th2 Number
+\tr \tc1
+\v 8 Judah \tc2 seventy
+\p
+\v 9 A picture\fig A man|src="man.jpg" size="col" ref="1:9"\fig* and an index\ndx entry\ndx*.
+\cls The end.

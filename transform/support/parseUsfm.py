@@ -15,12 +15,14 @@ def numbered(*markers):
     return {m + n for m in markers for n in ('', '0', '1', '2', '3', '4', '5', '6', '7', '8')}
 
 # The rest of the line
-LINES = numbered('h', 'mt', 'mte', 'ms', 's') | {
+LINES = numbered('h', 'mt', 'mte', 'ms', 's', 'imt', 'is') | {
+    'iot', 'imte',
     'usfm', 'id', 'ide', 'sts', 'rem', 'toc1', 'toc2', 'toc3',      # identification
-    'sr', 'r', 'sp', 'c', 'cl', 'cp', 'cd', 'qr', 'qc', 'qa', 'lit', 'periph'}
+    'mr', 'sr', 'r', 'sp', 'c', 'cl', 'cp', 'cd', 'qr', 'qc', 'qa', 'lit', 'periph'}
 
 # Nothing: any text after them is separate
-PARAGRAPHS = numbered('pi', 'li', 'ph', 'q', 'qm') | {
+PARAGRAPHS = numbered('pi', 'li', 'ph', 'q', 'qm', 'io', 'ili', 'iq') | {
+    'ip', 'ipi', 'im', 'imi', 'iex', 'ie', 'ib', 'lh', 'lf', 'qd',
     'd', 'p', 'm', 'pmo', 'pmc', 'pmr', 'mi', 'cls', 'pc', 'pr', 'tr', 'nb', 'b', 'pb'}
 
 # A word, such as a verse number or the caller of a footnote
@@ -31,12 +33,14 @@ CHARACTERS = {
     'rq', 'ca', 'va', 'vp', 'qs', 'qac',
     'fm', 'fk', 'fq', 'fqa', 'fl', 'fp', 'ft',
     'add', 'bk', 'dc', 'k', 'nd', 'ord', 'pn', 'qt', 'sig', 'sis', 'tl', 'wj',
-    'em', 'bd', 'it', 'bdit', 'no', 'sc',
-    'fig', 'ndx', 'pro', 'w', 'wg', 'wh', '+nd'}
+    'em', 'bd', 'it', 'bdit', 'no', 'sc', 'sls', 'ior',
+    'fig', 'ndx', 'pro', 'w', 'wg', 'wh'}
+# Inside another
+CHARACTERS |= {'+' + m for m in CHARACTERS}
 CLOSING = {m + '*' for m in CHARACTERS | WORDS - {'xo'}}
 
 # The same, but with no closing marker
-CHARACTERS |= numbered('th', 'thr', 'tc', 'trc') | {'xk', 'xq', 'xt'}
+CHARACTERS |= numbered('th', 'thr', 'tc', 'tcr', 'trc') | {'xk', 'xq', 'xt'}
 
 #
 # PARSING
