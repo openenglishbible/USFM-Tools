@@ -95,7 +95,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
         c = c + 'mtxrun --script fonts --reload && '
 
         # Get path relative to this file's location
-        context_bin = os.path.join(os.path.dirname(__file__), 'thirdparty/context/tex/texmf-osx-arm64/bin')
+        context_bin = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'thirdparty/context/tex/texmf-osx-arm64/bin')
         c = 'export PATH=$PATH:' + context_bin + ' && '
         c = c + 'pushd "' + self.tempDir + '" && context bible.tex && cp bible.pdf "' + self.outputFileName + '" && popd'
         self.logger.debug(c)

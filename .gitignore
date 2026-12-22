@@ -1,5 +1,6 @@
 *.pyc
 .idea/*
 transform/built/*
-transform/support/thirdparty/*
+transform/support/archived/thirdparty/*
+transform/support/fonts/
 .DS_Store

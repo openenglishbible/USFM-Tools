@@ -10,8 +10,8 @@ It is primarily used for the Open English Bible, and may need adjustment if used
 
     pip3 install pyparsing
     
-    Install copies of ConTeXt for PDF output:
-    http://wiki.contextgarden.net/ConTeXt_Standalone
+    Install Typst for PDF output (--target=typst):
+    https://typst.app
     
     Install Calibre for ePub output:
     http://calibre-ebook.com

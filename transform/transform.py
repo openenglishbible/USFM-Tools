@@ -8,14 +8,13 @@ import sys
 # Set Path for files in support/
 rootdiroftools = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(rootdiroftools,'support'))
+# Targets that still run if asked for, but are no longer looked after
+archiveddir = os.path.join(rootdiroftools, 'support', 'archived')
+sys.path.append(archiveddir)
 
 # LOGGING
 import sharedLogger
 
-#IMPORT MODULES (TO BE DEPRECATED)
-import readerise
-import mediawikiPrinter
-import loutRenderer
 import rendererConfig
 
 def runscript(c, prefix='', repeatFilter = ''):
@@ -32,6 +31,7 @@ def runscript(c, prefix='', repeatFilter = ''):
         raise RuntimeError('Command failed with status %d: %s' % (pp.returncode, c))
 
 def buildLout(usfmDir, builtDir, buildName):
+    import loutRenderer
  
     print('#### Building Lout...')
 
@@ -47,7 +47,7 @@ def buildLout(usfmDir, builtDir, buildName):
     
     # Run Lout
     print('     Copying support files')
-    runscript('cp support/lout/oebbook working/lout', '       ')
+    runscript('cp support/archived/lout/oebbook working/lout', '       ')
     print('     Running Lout')
     runscript('cd "' + builtDir + '/working/lout"; lout "./' + buildName + '.lout" > "' + buildName + '.ps"', '       ', repeatFilter='unresolved cross reference')
     print('     Running ps2pdf')
@@ -56,6 +56,7 @@ def buildLout(usfmDir, builtDir, buildName):
     runscript('cp "' + builtDir + '/working/lout/' + buildName + '.pdf" "' + builtDir + '/' + buildName + '.pdf" ', '       ')
 
 def buildReader(usfmDir, builtDir, buildName, order="normal"):
+    import readerise
     # Convert to js for online reader
     print('#### Building for Reader...')
     ensureOutputDir(builtDir + 'en_oeb')
@@ -63,6 +64,7 @@ def buildReader(usfmDir, builtDir, buildName, order="normal"):
     c.render(order)
 
 def buildMediawiki(usfmDir, builtDir, buildName):
+    import mediawikiPrinter
     # Convert to MediaWiki format for Door43
     print('#### Building for Mediawiki...')
     # Check output directory
@@ -122,6 +124,9 @@ def main(argv):
         sys.exit(2)
 
     logger = sharedLogger.initLogger(config.get("General", "logLevel"))
+
+    if targets in ('reader', 'mediawiki') or os.path.exists(os.path.join(archiveddir, targets + 'Renderer.py')):
+        logger.warning('The %s target is archived and no longer maintained' % targets)
 
     ok = True
     if targets == 'reader':

@@ -8,15 +8,29 @@
 #   running heads, footnotes, cover page and table of contents.
 #
 #   The typst binary is found on PATH or via the TYPST environment
-#   variable; extra font directories via TYPST_FONT_PATH. Pagella is taken
-#   from the vendored ConTeXt tree when present.
+#   variable; extra font directories via TYPST_FONT_PATH. If Typst cannot
+#   find Pagella it is downloaded once, into support/fonts.
 #
 
+import hashlib
 import os
 import shutil
 import subprocess
+import tempfile
+import urllib.request
 
 import abstractRenderer
+
+# Fonts that can be downloaded: where from, and the SHA-256 of each file
+FONT_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'fonts')
+DOWNLOADABLE_FONTS = {
+    'tex gyre pagella': ('https://mirrors.ctan.org/fonts/tex-gyre/opentype/', {
+        'texgyrepagella-regular.otf': '44e64260716d8f2bbe412baa1ee99b7c995190ac4573177c24def0b9200438c7',
+        'texgyrepagella-italic.otf': '069bb27f48eb98a741715227fc6e4b7baf3639c29fc13925f70d1ed8884ac29a',
+        'texgyrepagella-bold.otf': 'dd4f9b69f0b24f1fb9be8634abf1fce2009e5c68a30842a3e9f5d6e535900abd',
+        'texgyrepagella-bolditalic.otf': '556fd64655a92bd9f5485ae2c03f7b9cdaf745a27a91d7edb3c3abde997206d2',
+    }),
+}
 
 TYPST_SPECIALS = '\\#$[]*_`@<>/'
 
@@ -205,22 +219,67 @@ class Renderer(abstractRenderer.AbstractRenderer):
             raise RuntimeError('typst binary "%s" not found: install typst, '
                                'set [Typst] binary in the config, or set TYPST'
                                % binary)
-        cmd = [typst, 'compile']
-        pagella = os.path.join(os.path.dirname(os.path.realpath(__file__)),
-                               'thirdparty', 'context', 'tex', 'texmf', 'fonts',
-                               'data', 'gust', 'tex-gyre', 'pagella')
-        if os.path.isdir(pagella):
-            cmd += ['--font-path', pagella]
-        for extra in (self.config.get('Typst', 'fontPath'),
-                      os.environ.get('TYPST_FONT_PATH')):
-            if extra:
-                cmd += ['--font-path', extra]
+        cmd = [typst, 'compile'] + self.fontOptions(typst)
         cmd += [self.typFilename, self.outputFilename]
         pp = subprocess.run(cmd, capture_output=True, text=True)
         if pp.stderr:
             self.logger.warning(pp.stderr)
         if pp.returncode != 0:
             raise RuntimeError('typst compile failed with status %d' % pp.returncode)
+
+    #
+    #   Fonts
+    #
+
+    def fontOptions(self, typst):
+        # The --font-path options that let Typst find the body font. Typst only
+        # warns about a missing font and uses another, so stop here instead.
+        font = self.config.get('Typst', 'bodyFont')
+        options = []
+        for extra in (self.config.get('Typst', 'fontPath'),
+                      os.environ.get('TYPST_FONT_PATH')):
+            if extra:
+                options += ['--font-path', extra]
+        if self.hasFont(typst, options, font):
+            return options
+        if font.lower() in DOWNLOADABLE_FONTS:
+            self.downloadFont(font)
+            options += ['--font-path', FONT_DIR]
+            if self.hasFont(typst, options, font):
+                return options
+        raise RuntimeError('Typst cannot find the font "%s": install it, or set '
+                           '[Typst] fontPath in the config, or set TYPST_FONT_PATH'
+                           % font)
+
+    def hasFont(self, typst, options, font):
+        pp = subprocess.run([typst, 'fonts'] + options, capture_output=True,
+                            text=True, check=True)
+        return font.lower() in [name.strip().lower() for name in pp.stdout.splitlines()]
+
+    def downloadFont(self, font):
+        # Fetch any files that are missing or damaged
+        url, files = DOWNLOADABLE_FONTS[font.lower()]
+        os.makedirs(FONT_DIR, exist_ok=True)
+        for name, checksum in files.items():
+            path = os.path.join(FONT_DIR, name)
+            if os.path.exists(path):
+                with open(path, 'rb') as f:
+                    if hashlib.sha256(f.read()).hexdigest() == checksum:
+                        continue
+            self.logger.info('Downloading ' + url + name)
+            try:
+                with urllib.request.urlopen(url + name, timeout=60) as response:
+                    data = response.read()
+            except OSError as e:
+                raise RuntimeError('Could not download %s: %s' % (url + name, e)) from e
+            if hashlib.sha256(data).hexdigest() != checksum:
+                raise RuntimeError('%s is not the expected file (wrong checksum)' % (url + name))
+            # Write it under another name first, as other builds may be running
+            fd, temp = tempfile.mkstemp(dir=FONT_DIR, suffix='.part')
+            with os.fdopen(fd, 'wb') as f:
+                f.write(data)
+            os.chmod(temp, 0o644)
+            os.replace(temp, path)
 
     #
     #   Paragraph assembly
