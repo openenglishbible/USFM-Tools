@@ -176,6 +176,10 @@
         	font-size: 80%;
         	color: var(--muted);
         }
+        /* leave room for the heading above when jumping to a chapter */
+        :is(h2, h3, h4) + p > .chapter {
+            scroll-margin-top: 6rem;
+        }
         .chapter:hover, .verse:hover,
         .chapter:focus, .verse:focus {
             color: var(--accent);
