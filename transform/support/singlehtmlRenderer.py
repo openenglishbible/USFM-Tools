@@ -148,7 +148,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
         self.write(' <span class="v-num">[' + token.value + ']</span> ')
     def render_wj_s(self, token):     self.write('<span class="woc">')
     def render_wj_e(self, token):     self.write('</span>')
-    def render_text(self, token):    self.write(" " + self.escape(token.value) + " ")
+    def render_text(self, token):    self.write(self.escape(token.value))
     def render_q(self, token):       self.writeIndent(1)
     def render_q1(self, token):      self.writeIndent(1)
     def render_q2(self, token):      self.writeIndent(2)

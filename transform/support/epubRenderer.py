@@ -230,12 +230,12 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def render_v(self, token):
         self.cv = token.value
         if self.cv == '1':
-            self.write(' <span class="c-num">[<a href="#' + self.cb + '">' + self.bookname + '</a> ' + self.cc + ']</span>')
+            self.write(' <span class="c-num">[<a href="#' + self.cb + '">' + self.bookname + '</a> ' + self.cc + ']</span> ')
         else:
             self.write(' <span class="v-num">[' + self.cv + ']</span> ')
     def render_wj_s(self, token):     self.write('<span class="woc">')
     def render_wj_e(self, token):     self.write('</span>')
-    def render_text(self, token):    self.write(" " + self.escape(token.value) + " ")
+    def render_text(self, token):    self.write(self.escape(token.value))
     def render_q(self, token):       self.writeIndent(1)
     def render_q1(self, token):      self.writeIndent(1)
     def render_q2(self, token):      self.writeIndent(2)

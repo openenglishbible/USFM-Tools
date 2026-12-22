@@ -9,7 +9,6 @@ import abstractRenderer
 
 IN = 1
 OUT = 2
-JUSTOUT = 3
 
 #
 #   Markdown renderer. Renders markdown in UTF8
@@ -51,8 +50,6 @@ class Renderer(abstractRenderer.AbstractRenderer):
         self.rendered = self.rendered.replace('\n\n\n\n', '\n\n')
         self.rendered = self.rendered.replace('\n\n\n', '\n\n')
         self.rendered = self.rendered.replace('##### ~ #####', '')
-        self.rendered = self.rendered.replace('LORD ,', 'LORD,')
-        self.rendered = self.rendered.replace('LORD \'', 'LORD\'')
     
     def writeHeader(self):
         self.rendered = r'% ' + self.config.get('General', 'name') + '\n\n' + self.rendered.lstrip('\n')
@@ -61,7 +58,6 @@ class Renderer(abstractRenderer.AbstractRenderer):
         
     def escape(self, s):
         if self.ndStatus == IN: return s.upper()
-        if self.ndStatus == JUSTOUT: self.ndStatus = OUT ; return ' ' + s if not s[0] == "'" else s
         return s
                     
     def render_text(self, token):    self.write(self.escape(token.value))
@@ -98,8 +94,8 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def render_ft(self, token):      self.write(self.escape(token.value))    
     def render_fq(self, token):      self.write(self.escape(token.value))    
 
-    def render_wj_s(self,token):       self.write(' ')
-    def render_wj_e(self,token):       self.write(' ')
+    def render_wj_s(self,token):       pass
+    def render_wj_e(self,token):       pass
 
     def render_x_s(self,token):       self.write('^[')
     def render_x_e(self,token):       self.write(']')
@@ -107,7 +103,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def render_xt(self, token):      self.write(self.escape(token.value))
     
     def render_nd_s(self,token):      self.ndStatus = IN
-    def render_nd_e(self,token):      self.ndStatus = JUSTOUT
+    def render_nd_e(self,token):      self.ndStatus = OUT
 
     def render_em_s(self, token):     self.write('*')
     def render_em_e(self, token):     self.write('*')
