@@ -15,6 +15,40 @@
         try { history.replaceState(null, '', link.getAttribute('href')); } catch (e) {}
     });
 
+    // Verse numbers and footnotes sit in the margins, level with their place
+    // in the text. Where verses share a line set their numbers side by side.
+    function spaceNumbers() {
+        var links = Array.prototype.slice.call(document.querySelectorAll('a.verse, a.chapter'));
+        links.forEach(function (a) { a.style.left = a.style.width = ''; });
+        var range = document.createRange();
+        var items = links.map(function (a) {
+            range.selectNodeContents(a);
+            var text = range.getBoundingClientRect();
+            var box = a.getBoundingClientRect();
+            return { a: a, top: box.top, bottom: box.bottom, column: box.width, width: text.width };
+        });
+        var gap = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.3;
+        for (var i = 0; i < items.length; i = j) {
+            var j = i + 1;
+            while (j < items.length && items[j].top < (items[j - 1].top + items[j - 1].bottom) / 2 &&
+                   items[j].bottom > items[j - 1].top) { j++; }
+            if (j - i < 2) { continue; }
+            var right = items[i].column;
+            for (var k = j - 1; k >= i; k--) {
+                right -= items[k].width;
+                items[k].a.style.left = right + 'px';
+                items[k].a.style.width = (items[k].width + 1) + 'px';
+                right -= gap;
+            }
+        }
+    }
+    document.addEventListener('DOMContentLoaded', function () {
+        spaceNumbers();
+        if (document.fonts && document.fonts.ready) { document.fonts.ready.then(spaceNumbers); }
+        // Any reflow of the text (window, font, opened note) changes the body size
+        if (window.ResizeObserver) { new ResizeObserver(spaceNumbers).observe(document.body); }
+    });
+
     // Remember how far down the page the reader was, per book.
     function save() {
         try { localStorage.setItem(store, String(Math.round(window.scrollY))); } catch (e) {}
