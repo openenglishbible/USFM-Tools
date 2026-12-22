@@ -4,211 +4,121 @@
 import re
 import sys
 
-from pyparsing import *
 import sharedLogger
 
 
 #
-# Setup
-#
-ParserElement.setDefaultWhitespaceChars('\n')
-
-# 
-# SUPPORT
+#   MARKERS, by what follows them
 #
 
-def usfmTokenPart(key):                 return Suppress(backslash) + Keyword(key) + Suppress(space)
-def usfmParagraphTokenPart(key):        return Or([StringStart(), LineStart()]) + usfmTokenPart(key)
+def numbered(*markers):
+    return {m + n for m in markers for n in ('', '0', '1', '2', '3', '4', '5', '6', '7', '8')}
 
-def usfmParagraphToken(key):            return Group(Suppress(backslash) + Keyword(key)) #+ Suppress(Or([space, LineEnd()])))
-def usfmParagraphTokenEmpty(key):       return Group(Suppress(backslash) + Keyword(key)) #+ Suppress(LineEnd()))
-# May follow other markup on the same line, eg '\q1 \v 2 Text'
-def usfmInlineTokenWord(key):           return Group(usfmTokenPart(key) + singleword + Or([Suppress(space), FollowedBy(LineEnd())]))
-def usfmParagraphTokenLine(key):        return Group(usfmParagraphTokenPart(key) + line)
+# The rest of the line
+LINES = numbered('h', 'mt', 'mte', 'ms', 's') | {
+    'usfm', 'id', 'ide', 'sts', 'rem', 'toc1', 'toc2', 'toc3',      # identification
+    'sr', 'r', 'sp', 'c', 'cl', 'cp', 'cd', 'qr', 'qc', 'qa', 'lit', 'periph'}
 
-def usfmCharacterToken(key):            return Group(usfmTokenPart(key))
-def usfmCharacterEndToken(key):         return Group(Suppress(backslash) + Combine(Keyword(key) + Literal('*')))
-def usfmCharacterTokenWord(key):        return Group(usfmTokenPart(key) + singleword)
+# Nothing: any text after them is separate
+PARAGRAPHS = numbered('pi', 'li', 'ph', 'q', 'qm') | {
+    'd', 'p', 'm', 'pmo', 'pmc', 'pmr', 'mi', 'cls', 'pc', 'pr', 'tr', 'nb', 'b', 'pb'}
 
-#
-# DEFINE GRAMMAR
-#
+# A word, such as a verse number or the caller of a footnote
+WORDS = {'f', 'fe', 'fv', 'fdc', 'x', 'xot', 'xnt', 'xdc', 'fr', 'xo'}
 
-space            = Literal(" ")
-line             = CharsNotIn("\n\\")
-singleword       = CharsNotIn(" \\\n")
-backslash        = Literal("\\")
-backslashEscaped = Literal("\\\\")
+# Text, which is separate, up to a closing marker such as \\nd*
+CHARACTERS = {
+    'rq', 'ca', 'va', 'vp', 'qs', 'qac',
+    'fm', 'fk', 'fq', 'fqa', 'fl', 'fp', 'ft',
+    'add', 'bk', 'dc', 'k', 'nd', 'ord', 'pn', 'qt', 'sig', 'sis', 'tl', 'wj',
+    'em', 'bd', 'it', 'bdit', 'no', 'sc',
+    'fig', 'ndx', 'pro', 'w', 'wg', 'wh', '+nd'}
+CLOSING = {m + '*' for m in CHARACTERS | WORDS - {'xo'}}
 
-textBlock   = Group(Optional(NoMatch(), "text") + line )
-unknown     = Group(Optional(NoMatch(), "unknown") + Suppress(backslash) + CharsNotIn(' \n\t\\') )
- 
-knownTokens  = []
-
-# 
-# BUILDERS
-#
-def buildTokenSimple(tokens, knownTokens):
-    for t in tokens:
-        knownTokens.append(usfmCharacterToken(t))
-def buildTokenSimpleNumbered(tokens, knownTokens):
-    # Needs to be in this order
-    for t in tokens:
-        for n in range(0,9):
-            knownTokens.append(usfmCharacterToken(t + str(n)))
-        knownTokens.append(usfmCharacterToken(t))
-
-
-def buildTokenEmpty(tokens, knownTokens):
-    for t in tokens:
-        knownTokens.append(usfmParagraphTokenEmpty(t))
-def buildTokenLine(tokens, knownTokens):
-    for t in tokens:
-        knownTokens.append(usfmParagraphTokenLine(t))
-def buildTokenLineNumbered(tokens, knownTokens):
-    # Needs to be in this order
-    for t in tokens:
-        for n in range(0,9):
-            knownTokens.append(usfmParagraphTokenLine(t + str(n)))
-        knownTokens.append(usfmParagraphTokenLine(t))
-
-def buildTokenParagraph(tokens, knownTokens):
-    for t in tokens:
-        knownTokens.append(usfmParagraphToken(t))
-def buildTokenParagraphNumbered(tokens, knownTokens):
-    # Needs to be in this order
-    for t in tokens:
-        for n in range(0,9):
-            knownTokens.append(usfmParagraphToken(t + str(n)))
-        knownTokens.append(usfmParagraphToken(t))
-
-def buildPairTokens(pairTokens, knownTokens):
-    for t in pairTokens:
-        knownTokens.append(usfmCharacterToken(t))
-        knownTokens.append(usfmCharacterEndToken(t))
-
-def buildPairTokensPlus(pairTokens, knownTokens):
-    for t in pairTokens:
-        knownTokens.append(usfmCharacterTokenWord(t))
-        knownTokens.append(usfmCharacterEndToken(t))
-
-#
-#   IDENTIFICATION
-#
-buildTokenLineNumbered(['h'], knownTokens)
-buildTokenLine(['usfm', 'id', 'ide', 'sts', 'rem', 'toc1', 'toc2', 'toc3'], knownTokens)
-
-#
-#   TITLES, HEADINGS AND LABELS
-#
-buildTokenLineNumbered(['mt', 'mte', 'ms', 's'], knownTokens)
-buildTokenLine(['sr', 'r', 'sp'], knownTokens)
-buildTokenParagraph(['d'], knownTokens)
-buildPairTokens(['rq'], knownTokens)
-
-# 
-#   CHAPTERS AND VERSES
-#
-buildTokenLine(['c', 'cl', 'cp', 'cd'], knownTokens)
-knownTokens.append(usfmInlineTokenWord('v'))
-buildPairTokens(['ca', 'va', 'vp'], knownTokens)
-
-#
-#   PARAGRAPHS
-#
-buildTokenParagraph(['p', 'm', 'pmo', 'pmc', 'pmr', 'mi', 'cls', 'pc', 'pr'], knownTokens)
-buildTokenEmpty(['nb', 'b'], knownTokens)
-buildTokenParagraphNumbered(['pi', 'li', 'ph'], knownTokens)
-
-#
-#   POETRY
-#
-buildTokenParagraphNumbered(['q', 'qm'], knownTokens)
-buildTokenLine(['qr', 'qc', 'qa'], knownTokens)
-buildPairTokens(['qs', 'qac'], knownTokens)
-# Also \b - see paragraphs
-
-#
-#   TABLES
-#
-buildTokenParagraph(['tr'], knownTokens)
-buildTokenSimpleNumbered(['th', 'thr', 'tc', 'trc'], knownTokens)
-
-#
-#   FOOTNOTES
-#
-# footnote
-buildPairTokensPlus(['f', 'fe', 'fv', 'fdc'], knownTokens)
-# inside
-knownTokens.append(usfmCharacterTokenWord('fr'))
-knownTokens.append(usfmCharacterToken('fr*'))
-buildPairTokens(['fm', 'fk', 'fq', 'fqa', 'fl', 'fp', 'ft'], knownTokens)
-
-#
-#   CROSS REFERENCES
-#
-buildPairTokensPlus(['x', 'xot', 'xnt', 'xdc'], knownTokens)
-knownTokens.append(usfmCharacterTokenWord('xo'))
-buildTokenSimple(['xk', 'xq', 'xt'], knownTokens)
-buildPairTokens(['rq'], knownTokens)
-
-#
-#   SPECIAL TEXT AND CHARACTER STYLES
-#
-
-# special text
-buildPairTokens(['add', 'bk', 'dc', 'k', 'nd', 'ord', 'pn', 'qt', 'sig', 'sis', 'tl', 'wj'], knownTokens)
-knownTokens.append(usfmParagraphTokenLine('lit'))
-
-# character styling
-buildPairTokens(['em', 'bd', 'it', 'bdit', 'no', 'sc'], knownTokens)
-
-# spacing and breaks
-buildTokenEmpty(['pb'], knownTokens)
-
-# special features
-buildPairTokens(['fig', 'ndx', 'pro', 'w', 'wg', 'wh'], knownTokens)
-
-# nested text
-buildPairTokens(['+nd'], knownTokens)
-
-
-#
-#   PERIPHERALS
-#
-buildTokenLine(['periph'], knownTokens)
-
-#
-#   STUDY BIBLE
-#
-#   NOT YET IMPLEMENTED
-
-#
-#   CLEANUP
-#
-    
-knownTokens.append( backslashEscaped )
-knownTokens.append( textBlock        )
-#knownTokens.append( unknown          )
-
-usfm = OneOrMore( MatchFirst(knownTokens) )
+# The same, but with no closing marker
+CHARACTERS |= numbered('th', 'thr', 'tc', 'trc') | {'xk', 'xq', 'xt'}
 
 #
 # PARSING
 #
 
+MARKER = re.compile(r'\\(\+?[A-Za-z0-9_$]+\*?)')
+TEXT = re.compile(r'[^\n\\]+')
+WORD = re.compile(r'[^ \\\n]+')
+
+
+class ParseError(Exception):
+    def __init__(self, message, text, position):
+        Exception.__init__(self, message)
+        start = text.rfind('\n', 0, position) + 1
+        self.line = text[start:].split('\n', 1)[0]
+        self.lineNumber = text.count('\n', 0, position) + 1
+        self.column = position - start + 1
+
+
+def tokenise(s):
+    """ Returns a list of (marker, value), where the marker for text is 'text' """
+    tokens = []
+    i = 0
+    while True:
+        # Line ends only separate things
+        while s.startswith('\n', i):
+            i += 1
+        if i >= len(s):
+            return tokens
+        start = i
+        if s[i] != '\\':
+            m = TEXT.match(s, i)
+            tokens.append(('text', m.group(0)))
+            i = m.end()
+            continue
+        m = MARKER.match(s, i)
+        marker = m.group(1) if m else ''
+        i = m.end() if m else i
+        if marker in PARAGRAPHS or marker in CLOSING:
+            tokens.append((marker, ''))
+            continue
+        if marker not in LINES and marker not in WORDS and marker not in CHARACTERS and marker != 'v':
+            raise ParseError('Unknown marker', s, start)
+        if s.startswith('\n', i) and marker not in LINES:
+            # As good as a space. If more text follows, clean() has added one to it
+            while s.startswith('\n', i):
+                i += 1
+            i -= not s.startswith(' ', i)
+        elif not s.startswith(' ', i):
+            raise ParseError('No space after \\' + marker, s, start)
+        i += 1
+        if marker in CHARACTERS:
+            tokens.append((marker, ''))
+            continue
+        if marker in LINES and start > 0 and s[start - 1] != '\n':
+            raise ParseError('\\' + marker + ' should start a line', s, start)
+        m = (TEXT if marker in LINES else WORD).match(s, i)
+        if not m:
+            raise ParseError('Nothing after \\' + marker, s, start)
+        tokens.append((marker, m.group(0)))
+        i = m.end()
+        if marker == 'v':
+            # The space after the number is not part of the text
+            if i < len(s) and s[i] not in ' \n':
+                raise ParseError('No space after the verse number', s, start)
+            while s.startswith('\n', i):
+                i += 1
+            if s.startswith(' ', i):
+                i += 1
+
+
 def parseString( unicodeString ):
     logger = sharedLogger.currentLogger
     try:
-        s = clean(unicodeString)
-        tokens = usfm.parseString(s, parseAll=True )
-    except ParseBaseException as e:
+        tokens = tokenise(clean(unicodeString))
+    except ParseError as e:
         logger.error('\nParse error in book ' + unicodeString.split('\n')[0] +
                      '\n    in line reading <' + e.line + '>' +
-                     '\n             at col ' + str(e.col) +
+                     '\n             at line ' + str(e.lineNumber) + ', col ' + str(e.column) +
                      '\n              error ' + str(e))
         sys.exit(1)
-    return [createToken(t) for t in tokens] # if isNotBlank(t)]
+    return [UsfmToken(marker, value) for marker, value in tokens]
 
 def clean( unicodeString ):
     # We need to clean the input a bit. For a start, until
@@ -223,12 +133,6 @@ def clean( unicodeString ):
     u = re.sub(r'(?<=\S)(\n+)(?=[^\s\\])', r'\1 ', u)
     return u
     
-def createToken(t):
-    if len(t) == 1:
-        return UsfmToken(t[0])
-    else:
-        return UsfmToken(t[0], t[1])
-
 #
 # TOKENS
 #
