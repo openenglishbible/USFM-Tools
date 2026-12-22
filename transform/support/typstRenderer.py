@@ -221,10 +221,10 @@ class Renderer(abstractRenderer.AbstractRenderer):
                                % binary)
         return typst
 
-    def compile(self):
+    def compile(self, typFilename=None, outputFilename=None):
         typst = self.typst()
         cmd = [typst, 'compile'] + self.fontOptions(typst)
-        cmd += [self.typFilename, self.outputFilename]
+        cmd += [typFilename or self.typFilename, outputFilename or self.outputFilename]
         pp = subprocess.run(cmd, capture_output=True, text=True)
         if pp.stderr:
             self.logger.warning(pp.stderr)

@@ -4,8 +4,8 @@
 #
 #   It is more compact than the typst target: verse numbers are in the text, and
 #   the margins are mirrored, with more on the inside the thicker the book is.
-#   There is no cover, as printers want that as a separate file. A book with too
-#   many pages to bind is split into volumes, each with its own contents.
+#   The cover is a separate file, as printers want: see printCover.py. A book with
+#   too many pages to bind is split into volumes, each with its own contents.
 #
 #   Settings are in the [Print] section of the config, and fonts in [Typst].
 #
@@ -15,6 +15,8 @@ import os
 import re
 import subprocess
 
+import books
+import printCover
 import typstRenderer
 from typstRenderer import escapeText
 
@@ -147,11 +149,13 @@ class Renderer(typstRenderer.Renderer):
 
         for old in os.listdir(self.outputDir):
             # The number of volumes might have changed
-            if re.fullmatch(re.escape(os.path.basename(self.base)) + r'(-\d+)?\.pdf', old):
+            if re.fullmatch(re.escape(os.path.basename(self.base)) + r'(-\d+)?(-cover)?\.pdf', old):
                 os.remove(os.path.join(self.outputDir, old))
         most = int(self.setting('maxPages'))
         pages, starts = self.build(front, parts, self.outputFilename)
-        if pages > most:
+        if pages <= most:
+            printCover.make(self, self.base + '-cover.pdf', pages)
+        else:
             os.remove(self.outputFilename)
             volumes = self.split(pages, starts, most)
             for number, (first, last) in enumerate(volumes):
@@ -160,6 +164,9 @@ class Renderer(typstRenderer.Renderer):
                 count = self.build(front, parts[first:last], filename, title)[0]
                 if count > most:
                     self.logger.warning('%s has more than %d pages' % (filename, most))
+                names = [books.bookNames[books.silNames.index(code) - 1] for code, text in parts[first:last]]
+                printCover.make(self, '%s-%d-cover.pdf' % (self.base, number + 1), count, title,
+                                names[0] + (' to ' + names[-1] if len(names) > 1 else ''))
             # Leave the whole text, which is what verify looks at
             self.write(front, parts, GUTTERS[0][1])
         if self.config.get('Typst', 'saveTypst') != 'true':

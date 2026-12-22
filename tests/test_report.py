@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+import datetime
 import os
 import subprocess
 import sys
@@ -78,7 +79,42 @@ class TestReport(unittest.TestCase):
         out = '\n'.join(report.consistency(self.dir, None, TAGS))
         self.assertIn('| honor | cth has honour | 1 | 1 | Obadiah 1:2 |', out)
         self.assertIn('| sea-shore | 1 | seashore | 1 |', out)
-        self.assertIn('| Passover | 25 | passover | 1 | Obadiah 1:4 |', out)
+        self.assertIn('| passover | 1 | 25 | Obadiah 1:4: Passover **passover**, Passover, Passover, Passover, |', out)
+
+    def testIgnore(self):
+        write(self.dir, oba=oba('\\v 1 The [us:honor|cth:honour] of a sea-shore.\n\\v 2 An honor, a seashore.\n'
+                                '\\v 3 Passover passover' + ', Passover' * 25 + '\n'))
+        path = os.path.join(self.dir, 'checked')
+
+        def result(text):
+            with open(path, 'w') as f:
+                f.write(text)
+            return '\n'.join(report.consistency(self.dir, None, TAGS, ignore=path))
+        self.assertIn('Nothing found.', result('honor # a name\nseashore\n\npassover: Obadiah 1:3\n'))
+        self.assertIn('| honor |', result('honor: Obadiah 1:1, Jude\n'))
+        self.assertIn('* honor: Obadiah 1:1, Jude', result('honor: Obadiah 1:1, Jude\n'))
+        self.assertNotIn('| honor |', result('honor: Obadiah 1\n'))
+        for bad in ('honor: Obediah 1:2', 'honor:'):
+            with self.assertRaises(report.ReportError):
+                result(bad)
+
+    def testCapitals(self):
+        write(self.dir, oba=oba('\\v 1 ' + 'a sea, and they went, ' * 30 + '\n\\v 2 Near the Dead Sea, They saw a Sea.\n'))
+        out = '\n'.join(report.consistency(self.dir, None, TAGS))
+        self.assertIn('| Sea | 1 | 30 | Obadiah 1:2: They saw a **Sea**. |', out)
+        self.assertIn('| They | 1 | 30 | Obadiah 1:2: the Dead Sea, **They** saw a Sea. |', out)
+
+    def testDraft(self):
+        old, new = self.dir + '1', self.dir + '2'
+        write(old, oba=oba('\\v 1 Towards it, towards him, towards, towards, towards.\n\\v 2 Gone.\n'))
+        write(new, oba=oba('\\s New\n\\v 1 Towards it, toward him, toward, toward, toward.\n\\v 3 More.\n'),
+              jud='\\id JUD\n\\c 1\n\\p\n\\v 1 Jude.\n')
+        out = report.draft(old, new, '2026.12', None, TAGS, datetime.date(2026, 12, 1))
+        self.assertEqual(out[0], 'Summary of changes to the 2026.12 Release (December 2026)')
+        for line in ('- Added Jude.', '- Added verses: Obadiah 1:3.', '- Removed verses: Obadiah 1:2.',
+                     '- Revised Obadiah (1 of 2 verses).', '- New or changed section headings in Obadiah.'):
+            self.assertIn(line, out)
+        self.assertIn('- No changes to the text.', report.draft(new, new))
 
     def testBrokenVariant(self):
         write(self.dir, oba=oba('\\v 1 A [us:b|cth:c\n'))

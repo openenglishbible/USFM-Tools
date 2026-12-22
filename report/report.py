@@ -5,10 +5,12 @@
 #
 #   progress      what is done in each book, from the source
 #   compare       what differs between two releases, or two editions
+#   changes       a draft of the release notes, from what differs
 #   consistency   words that are spelt or marked in more than one way
 #
 
 import collections
+import datetime
 import difflib
 import getopt
 import io
@@ -264,10 +266,13 @@ def ranges(places):
     return ', '.join('%d:%s' % (c, a if a == b else a + '-' + b) for c, a, b in out)
 
 
-def compare(old, new, editions=False, booklist=None, tags=None):
-    """ editions: ignore which kind of quotation marks are used """
+def differences(old, new, editions=False, booklist=None, tags=None):
+    """
+    Returns a dictionary for each book that differs, and {(from, to): times} for the words in the text.
+    editions: ignore which kind of quotation marks are used
+    """
     a, b = readBooks(old, booklist, tags), readBooks(new, booklist, tags)
-    rows, detail = [], []
+    found = []
     changes = collections.Counter()
     for code in books.silNames:
         if code not in a and code not in b:
@@ -275,15 +280,14 @@ def compare(old, new, editions=False, booklist=None, tags=None):
         name = 'Front matter' if code == 'FRT' else books.bookNames[books.silNames.index(code) - 1]
         if code not in b or code not in a:
             count = len([k for k in verses(a.get(code) or b[code]) if k[2] == 'text' and k[1] != '0'])
-            rows.append([name, count if code in b else '', count if code in a else '', '',
-                         'new book' if code in b else 'book removed'])
+            found.append({'name': name, 'whole': 'new book' if code in b else 'book removed', 'verses': count})
             continue
         was, now = verses(a[code]), verses(b[code])
         real = lambda keys: [k[:2] for k in keys if k[2] == 'text' and k[1] != '0']
         added = real(k for k in now if k not in was)
         removed = real(k for k in was if k not in now)
         lines = []
-        texts = others = 0
+        kinds = collections.Counter()
         keys = list(now) + [k for k in was if k not in now]
         keys.sort(key=lambda k: (k[0], int((re.findall(r'\d+', k[1]) or [0])[0])))
         for key in keys:
@@ -306,16 +310,29 @@ def compare(old, new, editions=False, booklist=None, tags=None):
                     if key[2] == 'text':
                         strip = '.,;:!?“”‘’()'
                         changes[(before.strip(strip), after.strip(strip))] += 1
-            if key[2] == 'text':
-                texts += 1
-            else:
-                others += 1
+            kinds[key[2]] += 1
             lines.append('* %s%s %s' % ('%d:%s' % key[:2], '' if key[2] == 'text' else ' (%s)' % key[2],
                                         ' '.join(shown)))
         if lines or added or removed:
-            rows.append([name, len(added) or '', len(removed) or '', texts or '',
+            found.append({'name': name, 'whole': '', 'verses': len(real(now)), 'added': added, 'removed': removed,
+                          'kinds': kinds, 'lines': lines})
+    return found, changes
+
+
+def compare(old, new, editions=False, booklist=None, tags=None):
+    found, changes = differences(old, new, editions, booklist, tags)
+    rows, detail = [], []
+    for book in found:
+        if book['whole']:
+            isNew = book['whole'] == 'new book'
+            rows.append([book['name'], book['verses'] if isNew else '', '' if isNew else book['verses'], '',
+                         book['whole']])
+        else:
+            added, removed, lines = book['added'], book['removed'], book['lines']
+            others = book['kinds']['heading'] + book['kinds']['note']
+            rows.append([book['name'], len(added) or '', len(removed) or '', book['kinds']['text'] or '',
                          '%d headings or notes' % others if others else ''])
-            detail += ['## ' + name, '']
+            detail += ['## ' + book['name'], '']
             detail += ['Added: ' + ranges(added), ''] * bool(added) + ['Removed: ' + ranges(removed), ''] * bool(removed)
             detail += lines + [''] * bool(lines)
     out = ['# Comparison', '', 'From `%s`' % old, '', 'To `%s`' % new, '']
@@ -327,6 +344,51 @@ def compare(old, new, editions=False, booklist=None, tags=None):
         out += ['## Changes made more than once', '']
         out += table(['From', 'To', 'Times'], [[x or '(nothing)', y or '(nothing)', n] for x, y, n in common])
     return out + detail
+
+
+#
+#   CHANGES
+#
+
+def listed(items):
+    return items[0] if len(items) == 1 else ', '.join(items[:-1]) + ' and ' + items[-1]
+
+
+def draft(old, new, release=None, booklist=None, tags=None, today=None):
+    """ A start for the release notes. What the changes were for has to be added by someone who knows """
+    found, changes = differences(old, new, False, booklist, tags)
+    found = [b for b in found if b['name'] != 'Front matter']
+    title = 'Summary of changes in development'
+    if release:
+        title = 'Summary of changes to the %s Release (%s)' % (release, (today or datetime.date.today()).strftime('%B %Y'))
+    out = [title, '-' * len(title), '']
+    for whole, text in ('new book', 'Added'), ('book removed', 'Removed'):
+        names = [b['name'] for b in found if b['whole'] == whole]
+        if names:
+            out.append('- %s %s.' % (text, listed(names)))
+    same = [b for b in found if not b['whole']]
+    for key, text in ('added', 'Added verses:'), ('removed', 'Removed verses:'):
+        names = [b['name'] + ' ' + ranges(b[key]) for b in same if b[key]]
+        if names:
+            out.append('- %s %s.' % (text, '; '.join(names)))
+    much = [b for b in same if b['kinds']['text'] >= 0.1 * b['verses']]
+    little = [b['name'] for b in same if b not in much and b['kinds']['text']]
+    if much:
+        out.append('- Revised %s.' % listed(['%s (%d of %d verses)' % (b['name'], b['kinds']['text'], b['verses'])
+                                             for b in much]))
+    if little:
+        out.append('- Small improvements in %s.' % listed(little))
+    for kind, text in ('heading', 'section headings'), ('note', 'footnotes'):
+        names = [b['name'] for b in same if b['kinds'][kind]]
+        if names:
+            out.append('- New or changed %s in %s.' % (text, listed(names)))
+    words = ['“%s” to “%s” (%d times)' % (x, y, n) for (x, y), n in changes.most_common()
+             if n >= 5 and x and y and x.lower() != y.lower()]
+    if words:
+        out.append('- Changed %s.' % listed(words))
+    if len(out) == 3:
+        out.append('- No changes to the text.')
+    return out + ['']
 
 
 #
@@ -347,7 +409,66 @@ def places(found, limit=8):
     return ', '.join(found[:limit]) + (' and %d more' % (len(found) - limit) if len(found) > limit else '')
 
 
-def consistency(source, booklist=None, tags=None, pair=('us', 'cth')):
+class Ignored(object):
+    """
+    What has been looked at and is right. Each line of the file has a word, for everywhere, or
+        word: Luke 1:11, Genesis 3, Jude
+    for a word in some places. Anything after a # is ignored.
+    """
+
+    def __init__(self, path=None):
+        self.lines = []         # [word, places or None, line, whether it was needed]
+        if not path:
+            return
+        with open(path, encoding='utf-8') as f:
+            for number, line in enumerate(f, 1):
+                line = line.partition('#')[0].strip()
+                if not line:
+                    continue
+                word, colon, rest = line.partition(':')
+                where = [' '.join(p.split()) for p in rest.split(',') if p.strip()]
+                for p in where:
+                    if re.sub(r' \d+(:\d+(-\d+)?)?$', '', p) not in books.bookNames:
+                        raise ReportError('%s, line %d: which book is %s?' % (path, number, p))
+                if colon and not where:
+                    raise ReportError('%s, line %d: no places after the colon' % (path, number))
+                self.lines.append([word.strip().lower().replace("'", '’'), where or None, line, False])
+
+    def keep(self, found, *words):
+        """ The places that are left for any of these words """
+        for line in self.lines:
+            if line[0] in words:
+                left = [] if line[1] is None else \
+                    [f for f in found if not any(f == p or f.startswith((p + ':', p + ' ')) for p in line[1])]
+                line[3] = line[3] or len(left) < len(found)
+                found = left
+        return found
+
+    def unused(self):
+        return [line[2] for line in self.lines if not line[3]]
+
+
+# These do not start names, so a capital is from the start of a line or a quotation, or is a mistake
+SMALL_WORDS = set("""a an the and but or nor for so yet if as at by from in into of on out over to up upon with without
+    he she it we they you i me him her us them his its my our their your this that these those who whom whose which what
+    when where while why how though although because since until unless than then there here be is are was were do does did
+    has have had will would shall should may might can could let not no neither either now also get put
+    """.split()) - {'i', 'on', 'put'}
+
+
+def inName(text, start, end):
+    """ Is this word next to another that has a capital, as in Dead Sea or Field of Blood? """
+    link = r"(?:(?:of|the|and|by)\s+){0,2}"
+    before = re.search(r"([^\W\d_][\w’'-]*)\s+" + link + '$', text[:start])
+    after = re.match(r"(?:’s?)?\s+" + link + r"([^\W\d_][\w’'-]*)", text[end:])
+    first = before and not re.search(r'[\w,;]\s+[“‘(]*$', text[:before.start(1)])     # starts a sentence
+    return bool(before and before.group(1)[0].isupper() and before.group(1) != 'I'
+                and not (first and before.group(1).lower() in SMALL_WORDS)
+                or after and after.group(1)[0].isupper() and after.group(1) != 'I')
+
+
+def consistency(source, booklist=None, tags=None, pair=('us', 'cth'), ignore=None):
+    ignored = Ignored(ignore)
     marked = collections.Counter()              # (us, cth) in lower case: times
     plain = collections.defaultdict(list)       # word in lower case: where it is not marked
     for code, usfm in readBooks(source, booklist).items():
@@ -372,8 +493,9 @@ def consistency(source, booklist=None, tags=None, pair=('us', 'cth')):
     rows = []
     for (x, y), n in marked.most_common():
         for word, edition, other in ((x, pair[1], y), (y, pair[0], x)):
-            if plain.get(word):
-                rows.append([word, '%s has %s' % (edition, other), n, len(plain[word]), places(plain[word])])
+            left = ignored.keep(plain.get(word, []), word)
+            if left:
+                rows.append([word, '%s has %s' % (edition, other), n, len(left), places(left)])
     rows.sort(key=lambda r: (r[3] > r[2], r[0]))
     out = ['# Consistency', '']
     if rows:
@@ -384,6 +506,7 @@ def consistency(source, booklist=None, tags=None, pair=('us', 'cth')):
     # The rest is about a single edition
     words = collections.defaultdict(list)       # in lower case
     where = collections.defaultdict(list)       # as written, but not at the start of a sentence
+    context = {}                                # (as written, place): the words around it
     for code, usfm in readBooks(source, booklist, tags).items():
         if code == 'FRT':
             continue
@@ -393,31 +516,50 @@ def consistency(source, booklist=None, tags=None, pair=('us', 'cth')):
                     place = reference(code, chapter, verse)
                     words[m.group(0).lower()].append(place)
                     if re.search(r'[\w,;] $', text[:m.start()]):
-                        where[m.group(0)].append(place)
+                        w = m.group(0)
+                        if w[0].isupper() and inName(text, m.start(), m.end()):
+                            continue
+                        where[w].append(place)
+                        context.setdefault((w, place), '%s**%s**%s' % (
+                            re.search(r'(\S+\s+){0,3}\S*$', text[:m.start()]).group(0), w,
+                            re.match(r'\S*(\s+\S+){0,3}', text[m.end():]).group(0)))
 
     rows = []
     for w in sorted(words):
         for a, b in SPELLINGS:
-            if w.endswith(a) and w[:-len(a)] + b in words and len(w) > len(a) + 2:
+            if w.endswith(a) and w[:-len(a)] + b in words and len(w) > len(a) + 2 and w != 'steward':
                 rows.append((w, w[:-len(a)] + b))
         if '-' in w and w.replace('-', '') in words:
             rows.append((w, w.replace('-', '')))
+    rows = [[x, len(words[x]), y, len(words[y]), ignored.keep(min(words[x], words[y], key=len), x, y)] for x, y in rows]
+    rows = [r[:4] + [places(r[4])] for r in rows if r[4]]
     if rows:
         out += ['## Spelt two ways in the same edition', '']
-        out += table(['Spelling', 'Times', 'Spelling', 'Times', 'Where the rarer one is'],
-                     [[x, len(words[x]), y, len(words[y]), places(min(words[x], words[y], key=len))]
-                      for x, y in rows])
+        out += table(['Spelling', 'Times', 'Spelling', 'Times', 'Where the rarer one is'], rows)
 
-    rows = []
+    lower, upper, small = [], [], []
     for w in sorted(words):
         x, y = where.get(w, []), where.get(w.capitalize(), [])
         few, many = sorted((x, y), key=len)
-        if few and len(many) >= 10 and len(few) * 20 <= len(many):
-            rows.append([w.capitalize() if y is many else w, len(many), w if y is many else w.capitalize(), len(few),
-                         places(few)])
-    if rows:
-        out += ['## Usually with a capital, or usually without', '']
-        out += table(['Usually', 'Times', 'But also', 'Times', 'Where'], rows)
+        if len(many) < 10 or len(few) * 20 > len(many):
+            continue
+        few = ignored.keep(few, w)
+        if few:
+            rare = w if y is many else w.capitalize()
+            shown = ['%s: %s' % (p, context[(rare, p)]) for p in list(dict.fromkeys(few))[:4]]
+            more = len(set(few)) - len(shown)
+            row = [rare, len(few), len(many), '; '.join(shown) + (' and %d more' % more if more else '')]
+            (lower if y is many else small if w in SMALL_WORDS else upper).append(row)
+    for rows, heading, about in (
+            (lower, 'Without a capital, but usually with one', ''),
+            (upper, 'With a capital, but usually without one', 'Those next to another capital, like Dead Sea, are left out.'),
+            (small, 'A capital in the middle of a sentence',
+             'From the start of a line of poetry or a quotation, or because a full stop is missing.')):
+        if rows:
+            out += ['## ' + heading, ''] + [about, ''] * bool(about)
+            out += table(['Word', 'Times', 'Times the usual way', 'Where'], rows)
+    if ignored.unused():
+        out += ['## No longer needed in the list of what to ignore', ''] + ['* ' + u for u in ignored.unused()] + ['']
     if len(out) == 2:
         out += ['Nothing found.', '']
     return out
@@ -434,7 +576,8 @@ def usage():
 
         report progress    -s source [-b booklist]
         report compare     --from=directory --to=directory [--editions]
-        report consistency -s source [-b booklist]
+        report changes     --from=directory --to=directory [--release=2026.12]
+        report consistency -s source [-b booklist] [--ignore=file]
 
         Directories hold .usfm or .usfm.db files. For how one was in an earlier release,
         add the git tag: /path/to/usfm@2025.6
@@ -446,6 +589,9 @@ def usage():
         -o or --output for a file to write to
         --from and --to for what to compare
         --editions to ignore differences in quotation marks
+        --release for the name of the release in the title
+        --ignore for a file of what has been checked and is right. Each line is a word,
+          or a word and places: altar: Luke 1:11, Genesis 3, Jude
     """)
 
 
@@ -455,14 +601,15 @@ def main(argv):
         return 0 if argv else 2
     try:
         opts, rest = getopt.getopt(argv[1:], 'hs:b:t:o:', ['help', 'source=', 'booklist=', 'tags=', 'output=',
-                                                          'from=', 'to=', 'editions'])
+                                                          'from=', 'to=', 'editions', 'release=', 'ignore='])
     except getopt.GetoptError as e:
         print(e)
         usage()
         return 2
     options = {{'-h': 'help', '-s': 'source', '-b': 'booklist', '-t': 'tags', '-o': 'output'}.get(k, k[2:]): v
                for k, v in opts}
-    needed = {'progress': ['source'], 'consistency': ['source'], 'compare': ['from', 'to']}.get(argv[0])
+    needed = {'progress': ['source'], 'consistency': ['source'], 'compare': ['from', 'to'],
+              'changes': ['from', 'to']}.get(argv[0])
     if 'help' in options or rest or needed is None or [n for n in needed if not options.get(n)]:
         usage()
         return 0 if 'help' in options else 2
@@ -475,7 +622,9 @@ def main(argv):
         if argv[0] == 'progress':
             out = progress(options['source'], booklist, tags)
         elif argv[0] == 'consistency':
-            out = consistency(options['source'], booklist, tags)
+            out = consistency(options['source'], booklist, tags, ignore=options.get('ignore'))
+        elif argv[0] == 'changes':
+            out = draft(options['from'], options['to'], options.get('release'), booklist, tags)
         else:
             out = compare(options['from'], options['to'], 'editions' in options, booklist, tags)
         if options.get('output'):

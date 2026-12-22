@@ -25,7 +25,7 @@ Documentation is currently, um, somwhat limited... (sorry)
 `usfm-tools transform --target=` can be:
 
 * *typst* - PDF for reading on screen
-* *print* - PDF to be printed and bound as a book, with no cover
+* *print* - PDF to be printed and bound as a book, with its cover in another file
 * *largeprint* - the same in 18 point type, in several volumes if need be
 * *epub*, *html* (a website), *singlehtml*, *docx*, *rtf*, *md*, *ascii*
 * *accordance*, *csv*, *json* - verse by verse
@@ -41,13 +41,15 @@ A marker that a format does not support is treated as the nearest one that it do
     usfm-tools report progress -s /path/to/source -b /path/to/books-in-release
     usfm-tools report compare --from=/path/to/usfm@2025.6 --to=/path/to/usfm
     usfm-tools report compare --from=/path/to/us/usfm --to=/path/to/cth/usfm --editions
-    usfm-tools report consistency -s /path/to/source -b /path/to/books-in-release
+    usfm-tools report changes --from=/path/to/usfm@2025.6 --to=/path/to/usfm --release=2026.12
+    usfm-tools report consistency -s /path/to/source -b /path/to/books-in-release --ignore=/path/to/checked-words
 
 They write markdown, to a file with `-o`.
 
 * *progress* - verses done in each book, with the base text and status from its `\rem` lines, and any that contradict the text or the list of books in the release
 * *compare* - what changed, verse by verse, and changes made more than once. `@2025.6` is how a directory was at that git tag
-* *consistency* - words marked with `[us:|cth:]` in some places but not others, spelt two ways in one edition, or capitalised differently from usual
+* *changes* - a draft of the release notes, for someone to finish
+* *consistency* - words marked with `[us:|cth:]` in some places but not others, spelt two ways in one edition, or capitalised differently from usual. The `--ignore` file is for what has been checked and is right. Each line is a word, or a word and places, such as `altar: Luke 1:11, Genesis 3, Jude`
 
 ## Tests
 

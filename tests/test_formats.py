@@ -87,6 +87,20 @@ class TestFormats(unittest.TestCase):
         self.assertIn('Test.largeprint-2.pdf', built, output)
         self.assertNotIn('Test.largeprint.pdf', built)
         self.assertIn('Test.print.pdf', built)
+        for name in ('Test.print-cover.pdf', 'Test.largeprint-1-cover.pdf', 'Test.largeprint-2-cover.pdf'):
+            self.assertIn(name, built)
+
+    def testCoverSize(self):
+        if 'print' not in self.results or not shutil.which('pdfinfo'):
+            self.skipTest('typst or pdfinfo is not installed')
+        info = lambda name: subprocess.run(['pdfinfo', os.path.join(self.built, name)], capture_output=True,
+                                           text=True).stdout
+        pages = int(re.search(r'Pages: +(\d+)', info('Test.print.pdf')).group(1))
+        cover = info('Test.print-cover.pdf')
+        self.assertRegex(cover, r'Pages: +1\n')
+        width, height = re.search(r'Page size: +([\d.]+) x ([\d.]+)', cover).groups()
+        self.assertAlmostEqual(float(width) / 72, 12.25 + 0.0025 * (pages + pages % 2), places=2)
+        self.assertAlmostEqual(float(height) / 72, 9.25, places=2)
 
     def testPdfs(self):
         if 'typst' not in self.results or not shutil.which('pdftotext'):
