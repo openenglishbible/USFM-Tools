@@ -245,7 +245,10 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def render_q2(self, token):      self.f.write( self.stopD() + self.stopLI() + self.startNarrower(2) )
     def render_q3(self, token):      self.f.write( self.stopD() + self.stopLI() + self.startNarrower(3) )
     def render_nb(self, token):      self.doNB = True ; self.f.write( self.stopD() + self.stopLI() + self.stopNarrower() + r'\blank[medium] ' + self.newLine() )
-    def render_f_s(self, token):     self.f.write( r'\footnote{' )
+    def render_f_s(self, token):
+        # A pending chapter or verse number belongs before the note, not inside it
+        self.f.write( self.doChapterOrVerse + r'\footnote{' )
+        self.doChapterOrVerse = ''
     def render_f_e(self, token):     self.f.write( r'} ' )
     def render_em_s(self, token):    self.f.write( r'{\em ' )
     def render_em_e(self, token):    self.f.write( r'} ' )
