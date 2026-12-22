@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 #
 
+import re
 import sys
 
 from pyparsing import *
@@ -217,6 +218,9 @@ def clean( unicodeString ):
     u = unicodeString.replace('\r\n', '\n')
     u = u.replace('\xa0', ' ')
     u = ' '.join(u.split(' '))
+    # The parser discards newlines, so where text runs on to a new line
+    # start it with a space to keep the words apart
+    u = re.sub(r'(?<=\S)(\n+)(?=[^\s\\])', r'\1 ', u)
     return u
     
 def createToken(t):
