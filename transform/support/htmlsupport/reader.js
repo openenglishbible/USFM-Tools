@@ -59,8 +59,14 @@
     function spaceMargins() { spaceNumbers(); spaceNotes(); }
     document.addEventListener('DOMContentLoaded', function () {
         spaceMargins();
-        if (document.fonts && document.fonts.ready) { document.fonts.ready.then(spaceMargins); }
-        // Any reflow of the text (window, font, opened note) changes the body size
+        // Switching font can move the text without changing the body size
+        var button = document.getElementById('fonttoggle');
+        if (button) { button.addEventListener('click', function () { setTimeout(spaceMargins, 0); }); }
+        if (document.fonts && document.fonts.addEventListener) {
+            document.fonts.ready.then(spaceMargins);
+            document.fonts.addEventListener('loadingdone', spaceMargins);
+        }
+        // Resizing the window or opening a note changes the body size
         if (window.ResizeObserver) { new ResizeObserver(spaceMargins).observe(document.body); }
     });
 
