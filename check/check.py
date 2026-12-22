@@ -104,6 +104,9 @@ class Checker(object):
     def testMalformedCodes(self, b, u):
         w = re.split(r' |\n|\t|\.|,|\?|\;|\'|\"', u)
         self.checkForCode(r'\sea', w, u)
+        for i, l in enumerate(u.split('\n')):
+            if '\\\\' in l:
+                print('  Doubled backslash on line: ' + str(i + 1) + ' of ' + b)
 
     def checkForCode(self, c, w, u):
         if c in w:  print('     - Malformed code? \'' + c + '\' in ' + u[:50])
