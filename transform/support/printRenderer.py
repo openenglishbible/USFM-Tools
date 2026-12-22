@@ -129,6 +129,7 @@ class Renderer(typstRenderer.Renderer):
         self.typFilename = self.base + '.typ'
         self.starts = []        # (book, where it starts in self.chunks)
         self.front = False
+        self.titlePage = False
         self.options = None
 
     def setting(self, name):
@@ -271,10 +272,13 @@ class Renderer(typstRenderer.Renderer):
     def render_periph(self, token):
         self.closeParagraph()
         self.stopNarrower()
+        if self.titlePage:
+            self.chunks.append(VOLUME)
+        self.titlePage = token.value == 'Title Page'
         if token.value == 'Title Page':
             self.chunks.append('#v(2.2in)\n')
         elif token.value == 'Publication Data':
-            self.chunks.append(VOLUME + '#pagebreak()\n')
+            self.chunks.append('#pagebreak()\n')
         elif token.value == 'Table of Contents':
             self.chunks.append(BREAK + '#pagebreak(to: "odd")\n' + RESUME +
                                '#align(center, text(size: 14pt)[#upper[Contents]])\n'

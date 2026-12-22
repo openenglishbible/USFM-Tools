@@ -15,7 +15,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 USFM = os.path.join(ROOT, 'tests', 'usfm')
@@ -74,12 +73,6 @@ class TestFormats(unittest.TestCase):
         output, status = self.results[target]
         self.assertEqual(status, 0, output)
         ending = TARGETS[target]
-        if target == 'sword':
-            # Made from the OSIS, so only see that it is all there
-            with zipfile.ZipFile(os.path.join(self.built, 'Test' + ending)) as z:
-                self.assertIn('[Test]', z.read('mods.d/test.conf').decode())
-                self.assertIn('modules/texts/ztext/test/nt.bzz', z.namelist())
-            return
         read, options = verify.FORMATS[ending]
         expected = verify.readUsfm(USFM, **options)
         self.assertGreater(len(expected), 100)
@@ -94,6 +87,22 @@ class TestFormats(unittest.TestCase):
         self.assertIn('Test.largeprint-2.pdf', built, output)
         self.assertNotIn('Test.largeprint.pdf', built)
         self.assertIn('Test.print.pdf', built)
+
+    def testPdfs(self):
+        if 'typst' not in self.results or not shutil.which('pdftotext'):
+            self.skipTest('typst or pdftotext is not installed')
+        usfm = verify.readBooks(USFM)
+        for ending, margin in verify.PDFS.items():
+            paths = verify.pdfFiles(self.built, 'Test', ending)
+            self.assertEqual(len(paths) > 1, ending == '.largeprint.pdf')
+            self.assertIsNone(verify.verifypdf.comparePdf(paths, usfm, margin))
+            # A word, a verse number, a footnote and an ending that are not in the PDF
+            for a, b in (('poetry', 'prose'), ('\\v 2 ', '\\v 3 '), ('\\ft ', '\\ft Not '), (None, ' More.')):
+                changed = [(code, text.replace(a, b, 1) if a else text + b) for code, text in usfm]
+                self.assertNotEqual(changed, usfm)
+                self.assertIsNotNone(verify.verifypdf.comparePdf(paths, changed, margin), (ending, a))
+            if len(paths) > 1:
+                self.assertIsNotNone(verify.verifypdf.comparePdf(paths[:-1], usfm, margin))
 
     def testVerifyFindsMistakes(self):
         # Joined words, a missing word and a wrong verse number

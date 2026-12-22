@@ -45,6 +45,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
         self.verse = None       # osisIDs of the open verse
         self.verseEnd = 0       # where to end it, in self.out
         self.inNote = False
+        self.headingAt = None   # in self.out, if there has been no text since
 
     def render(self):
         self.loadUSFM(self.inputDir)
@@ -142,6 +143,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
                 self.openStyles.append(style)
         self.out.append(text)
         if text.strip():
+            self.headingAt = None
             # After the end of any styles that follow
             self.verseEnd = len(self.out)
 
@@ -171,6 +173,8 @@ class Renderer(abstractRenderer.AbstractRenderer):
             else:
                 self.closeSection()
                 self.sectionOpen = True
+            if self.headingAt is None:
+                self.headingAt = len(self.out)
             self.out.append('<div type="%s"><title>%s</title>\n' % (kind, escape(token.value.strip())))
         elif self.book:
             self.closeLines()
@@ -199,11 +203,21 @@ class Renderer(abstractRenderer.AbstractRenderer):
 
     def render_c(self, token):
         if self.book:
+            # A heading just before this belongs to the new chapter
+            verseOpen = self.verse is not None
+            self.closeVerse()
+            headings = []
+            if self.headingAt is not None and self.chapterOpen:
+                at = self.headingAt + verseOpen
+                self.out, headings = self.out[:at], self.out[at:]
+            else:
+                self.closeLines()
             self.closeChapter()
-            self.closeLines()
             self.chapter = token.value.strip()
             ref = '%s.%s' % (self.book, self.chapter)
             self.out.append('<chapter osisID="%s" sID="%s" n="%s"/>\n' % (ref, ref, self.chapter))
+            self.out += headings
+            self.headingAt = None
             self.chapterOpen = True
 
     def render_v(self, token):

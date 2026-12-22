@@ -10,8 +10,9 @@
 #   the parser that the renderers use, so that its mistakes are found too, and
 #   again with usfmtc, the USFM Technical Committee's own parser.
 #
-#   PDFs are not checked, but the Typst file they are made from is, if it has
-#   been kept (saveTypst in the config).
+#   PDFs need pdftotext, which comes with Poppler, and SWORD modules need mod2imp,
+#   which comes with SWORD. The Typst file that a PDF is made from is checked too,
+#   if it has been kept (saveTypst in the config).
 #
 
 import csv
@@ -20,13 +21,17 @@ import html
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 from html.parser import HTMLParser
 
-sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'support'))
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), d) for d in ('support', '.')]
 import books
+import verifypdf
 
 import usfmtc
 
@@ -415,6 +420,34 @@ def readOsis(path):
     return words(''.join(out))
 
 
+def readSword(path):
+    """ Installs the module in a temporary directory, and reads every entry in it """
+    with tempfile.TemporaryDirectory() as temp:
+        with zipfile.ZipFile(path) as z:
+            z.extractall(temp)
+            conf = [z.read(n).decode('utf-8') for n in z.namelist() if n.startswith('mods.d/')][0]
+        name = re.match(r'\[(.*)\]', conf).group(1)
+        pp = subprocess.run(['mod2imp', name], env=dict(os.environ, SWORD_PATH=temp), capture_output=True)
+    if pp.returncode:
+        raise ValueError('mod2imp: ' + pp.stderr.decode().strip())
+    out, previous = [], ''
+    for entry in pp.stdout.decode('utf-8').split('$$$')[1:]:
+        place, _, content = entry.partition('\n')
+        # Verses that are joined together each have the text of them all
+        if not content.strip() or place.startswith('[') or content == previous:
+            continue
+        previous = content
+        # Headings are part of the verse they come before
+        end = re.search(r'<div [^>]*subType="x-preverse" eID=[^>]*>', content)
+        before, after = (content[:end.start()], content[end.end():]) if end else ('', content)
+        verse = place.rpartition(':')[2]
+        for text in (before, verseMark(verse) if verse != '0' else '', after):
+            text = re.sub(r'<(/?)(\w+)[^>]*>', lambda m: ' ' if m.group(2) in
+                          ('title', 'p', 'l', 'lg', 'note', 'div', 'chapter') else '', text)
+            out.append(html.unescape(text))
+    return words(''.join(out))
+
+
 #
 #   Comparing
 #
@@ -430,12 +463,50 @@ FORMATS = {
     '.txt': (readPlainText, {'numbers': False}),
     '.typ': (readTypst, {}),
     '.osis.xml': (readOsis, {'front': False}),
+    '.sword.zip': (readSword, {'front': False, 'ranges': False}),
     '.print.typ': (readTypst, {}),
     '.largeprint.typ': (readTypst, {}),
     '.accordance.txt': (readAccordance, {'headings': False, 'references': False, 'titles': True, 'ranges': False}),
     '.csv': (readCsv, {'headings': False, 'notes': False, 'titles': True}),
     '.json': (readJson, {'headings': False, 'notes': False, 'titles': True}),
 }
+
+
+# file name ending of a PDF: whether verse numbers are in the margin
+PDFS = {'.pdf': True, '.print.pdf': False, '.largeprint.pdf': False}
+
+# What it takes to read some of them
+PROGRAMS = {'.sword.zip': 'mod2imp', '.pdf': 'pdftotext', '.print.pdf': 'pdftotext', '.largeprint.pdf': 'pdftotext'}
+
+
+def pdfFiles(builtDir, name, ending):
+    """ The PDF, or its volumes in order """
+    if os.path.exists(os.path.join(builtDir, name + ending)):
+        return [os.path.join(builtDir, name + ending)]
+    volumes = {}
+    for f in os.listdir(builtDir):
+        m = re.fullmatch(re.escape(name + ending[:-len('.pdf')]) + r'-(\d+)\.pdf', f)
+        if m and ending != '.pdf':
+            volumes[int(m.group(1))] = os.path.join(builtDir, f)
+    return [volumes[n] for n in sorted(volumes)]
+
+
+def readBooks(directory):
+    """ Returns [(book, USFM)] in order """
+    found = {}
+    for name in os.listdir(directory):
+        if name.endswith('.usfm') and not name.startswith('.'):
+            usfm = readFile(os.path.join(directory, name))
+            found[books.bookID(usfm + '\n')] = usfm
+    return [(code, found[code]) for code in books.silNames if code in found]
+
+
+def missing(ending):
+    program = PROGRAMS.get(ending)
+    if program and not shutil.which(program):
+        print('  NOT CHECKED %s, as %s is not installed' % (ending, program))
+        return True
+    return False
 
 
 def difference(expected, found):
@@ -463,6 +534,8 @@ def verify(usfmDir, builtDir, name):
         if not os.path.exists(path):
             continue
         found += 1
+        if missing(ending):
+            continue
         key = tuple(sorted(options.items()))
         if key not in sources:
             sources[key] = readUsfm(usfmDir, **options)
@@ -475,6 +548,22 @@ def verify(usfmDir, builtDir, name):
             print('  WRONG ' + name + ending + ': ' + problem)
         else:
             print('  ok    %s%s (%d words)' % (name, ending, len(sources[key])))
+    for ending, margin in PDFS.items():
+        paths = pdfFiles(builtDir, name, ending)
+        if not paths:
+            continue
+        found += 1
+        if missing(ending):
+            continue
+        try:
+            problem = verifypdf.comparePdf(paths, readBooks(usfmDir), margin)
+        except Exception as e:
+            problem = 'could not be read: %s: %s' % (type(e).__name__, e)
+        if problem:
+            wrong += 1
+            print('  WRONG ' + name + ending + ': ' + problem)
+        else:
+            print('  ok    %s%s%s' % (name, ending, ' (%d volumes)' % len(paths) if len(paths) > 1 else ''))
     if not found:
         print('  WRONG nothing to check: no files called ' + name + ' in ' + builtDir)
         wrong += 1

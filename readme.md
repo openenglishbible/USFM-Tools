@@ -54,7 +54,7 @@ They write markdown, to a file with `-o`.
     uv run python -m unittest discover -s check
     uv run python -m unittest discover -s tests
 
-The second builds a small made-up text in every format and verifies each one. The PDF tests need `typst` to be installed, and the SWORD test needs `osis2mod`. They are skipped if those are missing.
+The second builds a small made-up text in every format and verifies each one. The PDF tests need `typst` to be installed, and the SWORD test needs `osis2mod`. Checking PDFs also needs `pdftotext`, from Poppler. They are skipped if those are missing.
 
 ## Status
 
