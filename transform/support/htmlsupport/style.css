@@ -412,32 +412,46 @@
             padding-top: 4px;
         }
 
+        /* Poetry: lines too long for the screen wrap to a deeper indent */
         .indent1 {
-            text-indent: 1em;
+            padding-left: 4em;
+            text-indent: -3em;
             margin-top: 0;
             margin-bottom: 0;
             text-align: left;
         }
 
         .indent2 {
-            text-indent: 2em;
+            padding-left: 4em;
+            text-indent: -2em;
             margin-top: 0;
             margin-bottom: 0;
             text-align: left;
         }
 
         .indent3 {
-            text-indent: 3em;
+            padding-left: 5em;
+            text-indent: -2em;
             margin-top: 0;
             margin-bottom: 0;
             text-align: left;
         }
 
         .indent4 {
-            text-indent: 4em;
+            padding-left: 6em;
+            text-indent: -2em;
             margin-top: 0;
             margin-bottom: 0;
             text-align: left;
+        }
+
+        /* a drop cap needs the lines beside it to start level */
+        .indent1:has(.dropcap) {
+            padding-left: 1em;
+            text-indent: 0;
+        }
+        .verse, .chapter, .rightnote {
+            text-indent: 0;
         }
 
         .chapternav {
