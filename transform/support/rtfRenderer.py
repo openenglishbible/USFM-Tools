@@ -33,10 +33,10 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def render(self, order="normal"):
         self.f = open(self.outputFilename, 'w', encoding='cp1252') # ie ansi
         self.f.write(r"""{\rtf1\ansi\ansicpg1252\deff0 
-{\fonttbl{
-\f0\froman Georgia;
-\f1\fswiss Verdana;
-}}\fs24 
+{\fonttbl
+{\f0\froman Georgia;}
+{\f1\fswiss Verdana;}
+}\fs24 
 {\colortbl
 ;
 \red255\green0\blue0;
