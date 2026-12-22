@@ -58,7 +58,7 @@ class Checker(object):
     def testFearOfGod(self, b, u):
         # Should be reverence, revere
         # Space is needed after 'fear of God ' because of Romans
-        unwanted = set(['god-fearing', 'fear God', 'fear of God ', 'fear the \nd Lord\nd*', 'fear of the \nd Lord\nd*'])
+        unwanted = set(['god-fearing', 'fear God', 'fear of God ', r'fear the \nd Lord\nd*', r'fear of the \nd Lord\nd*'])
         for phrase in unwanted:
             if phrase in u:
                 print('  Fear of God: "' + phrase + '"')

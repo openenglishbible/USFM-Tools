@@ -36,6 +36,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
         self.beforeFirstVerse = True
         self.needsParagraph = True
         self.inEmphasis = False
+        self.title = None  # text of a psalm title, while in one
         
     def render(self):
         self.f = open(self.outputFilename, 'w', encoding='macroman') # 'utf_8_sig macroman
@@ -51,7 +52,9 @@ class Renderer(abstractRenderer.AbstractRenderer):
         return '' if self.infootnote else s
         
     def write(self, s):
-        if not self.beforeFirstVerse:
+        if self.title is not None:
+            self.title += s
+        elif not self.beforeFirstVerse:
             self.f.write(s)
             
     #   TOKENS
@@ -59,8 +62,10 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def render_id(self, token): 
         self.cb = books.bookKeyForIdValue(token.value)
     def render_c(self, token):
+        self.endTitle()
         self.cc = token.value.zfill(3)
     def render_v(self, token):
+        self.endTitle()
         self.cv = token.value.zfill(3)
         if not self.verseHadContent: self.write(' ~')
         self.verseHadContent = False
@@ -87,33 +92,38 @@ class Renderer(abstractRenderer.AbstractRenderer):
             self.write('</i>')
     def render_f_s(self, token):     self.write('<sup>[')
     def render_f_e(self, token):     self.write(']</sup>')
-    def render_p(self, token):       self.needsParagraph = True
-    def render_pi(self, token):      self.needsParagraph = True
-    def render_m(self, token):       self.needsParagraph = True
-    def render_nb(self, token):      self.needsParagraph = True
+    def render_p(self, token):       self.endTitle() ; self.needsParagraph = True
+    def render_pi(self, token):      self.endTitle() ; self.needsParagraph = True
+    def render_m(self, token):       self.endTitle() ; self.needsParagraph = True
+    def render_nb(self, token):      self.endTitle() ; self.needsParagraph = True
     def render_nd_s(self,token):     self.ndStatus = IN; self.write('<c>')
     def render_nd_e(self,token):     self.ndStatus = JUSTOUT; self.write('</c>')
-    def render_q1(self, token):      self.write('<br>\t')
-    def render_q2(self, token):      self.write('<br>\t\t') 
-    def render_q3(self, token):      self.write('<br>\t\t\t') 
-    def render_b(self, token):       self.write('<br>') 
+    def render_q1(self, token):      self.endTitle() ; self.write('<br>\t')
+    def render_q2(self, token):      self.endTitle() ; self.write('<br>\t\t') 
+    def render_q3(self, token):      self.endTitle() ; self.write('<br>\t\t\t') 
+    def render_b(self, token):       self.endTitle() ; self.write('<br>') 
     def render_qs_s(self, token):    self.inEmphasis = True
     def render_qs_e(self, token):    self.inEmphasis = False
     def render_em_s(self, token):    self.inEmphasis = True 
     def render_em_e(self, token):    self.inEmphasis = False
     
     def render_d(self, token):
-        """ Accordance """
-        # Accordance requries Psalms to have :0 verse
+        """ Accordance requires Psalms to have :0 verse """
+        self.endTitle()
         if books.accordanceNameForBookKey(self.cb) == 'Psa':
-            self.f.write(                         '\n' +
-                                                  books.accordanceNameForBookKey(self.cb) +
-                                                    ' ' +
-                                                  str(int(self.cc)) +
-                                            ':0 ¶ <i>' +
-                                                  token.value +
-                                                ' </i>')
-    
+            if self.beforeFirstVerse:
+                self.beforeFirstVerse = False
+            else:
+                self.f.write('\n')
+            self.f.write('Psa ' + str(int(self.cc)) + ':0 ¶ ')
+            self.title = ''
+
+    def endTitle(self):
+        # The text of the title follows \d, up to the next line or paragraph
+        if self.title is not None:
+            title, self.title = self.title.strip(), None
+            self.write('<i>' + title + '</i> ')
+
     # Ignored
     def render_h(self, token):      pass
     def render_mt(self, token):     pass
