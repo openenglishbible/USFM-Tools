@@ -1,86 +1,36 @@
 #!/usr/bin/env bash
 
 #
-# Quiet now
+# Runs one of the tools. Paths are relative to where it is run from.
 #
-pushd () {
-    command pushd "$@" > /dev/null
+
+here=$(dirname "$(readlink -f "$0")")
+
+usage() {
+	cat <<'END'
+usfm-tools TOOL [options]
+
+  variant     make .usfm files for one edition from .usfm.db files with alternatives
+  check       look for mistakes in USFM
+  transform   make PDF, ePub, HTML and other formats from USFM
+  verify      check that those have the same text as the USFM
+  report      show progress, changes and inconsistencies
+
+For the options of each:  usfm-tools TOOL --help
+END
 }
 
-popd () {
-    command popd "$@" > /dev/null
-}
+case "${1:-}" in
+	variant|check|report) script=$1/$1.py ;;
+	transform|verify)     script=transform/$1.py ;;
+	help|-h|--help)       usage; exit 0 ;;
+	'')                   usage >&2; exit 2 ;;
+	*)                    echo "There is no tool called '$1'." >&2; usage >&2; exit 2 ;;
+esac
 
-exit() {
-	# Preserve the status of the command that ran before a bare `exit`;
-	# without this, popd's status (always 0) masked every failure.
-	local status=${1:-$?}
-	popd
-	command exit $status
-}
-
-#
-# Where are we?
-#
-script_name1=`basename $0`
-script_path1=$(dirname $(readlink -f $0))
-script_path_with_name="$script_path1/$script_name1"
-pushd $script_path1
-
-#
-# Environment
-#
-UV=$(command -v uv)
-if [[ ! $UV ]]; then
-	echo "This tool uses Python3 and uv."
-	echo "Please install uv and try again."
+if ! command -v uv > /dev/null; then
+	echo "This tool uses Python 3 and uv. Please install uv and try again." >&2
 	exit 1
 fi
 
-#
-# Help
-#
-
-if [ -z $1 ]; then
-	echo "Choose something"
-    exit 
-fi
-if [ $1 = 'help' ]; then
-	echo "No Help for You"
-    exit 
-fi
-
-#
-# Execute
-#
-
-if [ $1 = 'variant' ]; then
-	uv run --quiet variant/variant.py "${@:2}"
-    exit 
-fi
-
-if [ $1 = 'check' ]; then
-	uv run --quiet check/check.py "${@:2}"
-    exit 
-fi
-
-if [ $1 = 'transform' ]; then
-	uv run --quiet transform/transform.py "${@:2}"
-    exit 
-fi
-
-if [ $1 = 'verify' ]; then
-	uv run --quiet transform/verify.py "${@:2}"
-    exit 
-fi
-
-if [ $1 = 'report' ]; then
-	uv run --quiet report/report.py "${@:2}"
-    exit 
-fi
-
-#
-# Just in case
-#
-echo Please choose one of 'variant', 'check', 'transform', 'verify' or 'report'
-exit 1
+exec uv run --quiet --project "$here" python "$here/$script" "${@:2}"

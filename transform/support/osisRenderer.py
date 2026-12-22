@@ -211,6 +211,8 @@ class Renderer(abstractRenderer.AbstractRenderer):
             return
         self.closeVerse()
         number = token.value.strip()
+        if not re.match(r'\d', number):
+            raise ValueError('%s %s has a verse called %r' % (self.book, self.chapter, number))
         first, last = [int(n) for n in (re.findall(r'\d+', number) * 2)[:2]]
         if '-' not in number:
             last = first

@@ -457,8 +457,11 @@ def loadBooks(path):
               f.close()
           else:
               logger.warning('Ignored ' + fname + ' - maybe ' + usfm[4:7] + ' ? ')
-      except:
-          logger.error('     Couldn\'t open ' + fname)
+      except (OSError, UnicodeDecodeError) as e:
+          # Not something to leave out and carry on
+          if fname.endswith('.usfm'):
+              raise RuntimeError('Could not read %s: %s' % (fname, e)) from e
+          logger.debug('Ignored ' + fname)
     logger.debug('Loaded USFM files from ' + path)
     return books
 

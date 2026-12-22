@@ -34,6 +34,8 @@ Documentation is currently, um, somwhat limited... (sorry)
 
 Settings are described in `transform/default.config`.
 
+The build fails if a format does not support a marker and would lose its text. `--lenient` allows it.
+
 ## Reports
 
     usfm-tools report progress -s /path/to/source -b /path/to/books-in-release
@@ -41,7 +43,7 @@ Settings are described in `transform/default.config`.
     usfm-tools report compare --from=/path/to/us/usfm --to=/path/to/cth/usfm --editions
     usfm-tools report consistency -s /path/to/source -b /path/to/books-in-release
 
-They write markdown, to a file with `-o`. Use full paths.
+They write markdown, to a file with `-o`.
 
 * *progress* - verses done in each book, with the base text and status from its `\rem` lines, and any that contradict the text or the list of books in the release
 * *compare* - what changed, verse by verse, and changes made more than once. `@2025.6` is how a directory was at that git tag

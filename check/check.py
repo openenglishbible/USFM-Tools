@@ -352,6 +352,10 @@ def main(argv):
         usage()
         return 2
 
+    if not os.path.isdir(source):
+        print('There is no directory ' + os.path.abspath(source))
+        return 2
+
     return 1 if Checker().check(source, oeb) else 0
 
 

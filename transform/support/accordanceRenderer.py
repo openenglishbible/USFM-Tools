@@ -124,7 +124,15 @@ class Renderer(abstractRenderer.AbstractRenderer):
             title, self.title = self.title.strip(), None
             self.write('<i>' + title + '</i> ')
 
-    # Ignored
+    # Ignored, as it only has verses
+    def render_periph(self, token): pass
+    def render_mt1(self, token):    pass
+    def render_mt3(self, token):    pass
+    def render_ms1(self, token):    pass
+    def render_s1(self, token):     pass
+    def render_s3(self, token):     pass
+    def render_fr(self, token):     pass
+    def render_ft(self, token):     pass
     def render_h(self, token):      pass
     def render_mt(self, token):     pass
     def render_mt2(self, token):    pass

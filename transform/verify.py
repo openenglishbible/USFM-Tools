@@ -507,6 +507,10 @@ def main(argv):
     if not all(o in options for o in ('--usfmDir', '--builtDir', '--name')):
         usage()
         return 2
+    for o in ('--usfmDir', '--builtDir'):
+        if not os.path.isdir(options[o]):
+            print('There is no directory ' + os.path.abspath(options[o]))
+            return 2
     print('Verifying ' + options['--builtDir'])
     return 1 if verify(options['--usfmDir'], options['--builtDir'], options['--name']) else 0
 

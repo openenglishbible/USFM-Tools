@@ -79,22 +79,30 @@ savedCWD = ''
 def saveCWD():    global savedCWD ; savedCWD = os.getcwd() ; os.chdir(rootdiroftools)
 def restoreCWD(): os.chdir(savedCWD)
     
+def targetsIn(directory):
+    return sorted(f[:-len('Renderer.py')] for f in os.listdir(directory) if f.endswith('Renderer.py'))
+
+def availableTargets():
+    return [t for t in targetsIn(os.path.join(rootdiroftools, 'support')) if t != 'abstract']
+
+def archivedTargets():
+    return targetsIn(archiveddir) + ['reader', 'mediawiki']
+
 def main(argv):
     if argv == []:
         usage()
         sys.exit(0)
  
-    # START
-    saveCWD()
     oebFlag = False
-    strictFlag = False
+    strictFlag = True
     order="normal"
     targets = usfmDir = buildDir = buildName = None
     # Default config if not overriden later
     config = rendererConfig.RendererConfig(os.path.join(rootdiroftools, 'default.config'))
     try:
-        opts, args = getopt.getopt(argv, "ht:u:b:n:or:c:s", ["help", "target=", "usfmDir=", "builtDir=", "name=","oeb","order=","config=","strict"])
-    except getopt.GetoptError:
+        opts, args = getopt.getopt(argv, "ht:u:b:n:or:c:s", ["help", "target=", "usfmDir=", "builtDir=", "name=","oeb","order=","config=","strict","lenient"])
+    except getopt.GetoptError as e:
+        print(e)
         usage()
         sys.exit(2)
     for opt, arg in opts:
@@ -103,9 +111,9 @@ def main(argv):
         elif opt in ("-t", "--target"):
             targets =  arg
         elif opt in ("-u", "--usfmDir"):
-            usfmDir = arg
+            usfmDir = os.path.abspath(arg)
         elif opt in ("-b", "--builtDir"):
-            buildDir = arg
+            buildDir = os.path.abspath(arg)
         elif opt in ("-n", "--name"):
             buildName = arg
         elif opt in ("-r", "--order"):
@@ -113,9 +121,14 @@ def main(argv):
         elif opt in ("-o", "--oeb"):
             oebFlag = True
         elif opt in ("-s", "--strict"):
-            strictFlag = True
+            strictFlag = True           # as it is anyway
+        elif opt == "--lenient":
+            strictFlag = False
         elif opt in ("-c", "--config"):
-            config = rendererConfig.RendererConfig(arg, os.path.join(rootdiroftools, 'default.config'))
+            if not os.path.isfile(arg):
+                print('There is no config file ' + os.path.abspath(arg))
+                sys.exit(2)
+            config = rendererConfig.RendererConfig(os.path.abspath(arg), os.path.join(rootdiroftools, 'default.config'))
         else:
             usage()
 
@@ -123,9 +136,18 @@ def main(argv):
         usage()
         sys.exit(2)
 
+    if targets not in availableTargets() + archivedTargets():
+        print("There is no target '%s'. Choose one of: %s" % (targets, ', '.join(availableTargets())))
+        sys.exit(2)
+    if not os.path.isdir(usfmDir):
+        print('There is no directory ' + usfmDir)
+        sys.exit(2)
+
+    # START
+    saveCWD()
     logger = sharedLogger.initLogger(config.get("General", "logLevel"))
 
-    if targets in ('reader', 'mediawiki') or os.path.exists(os.path.join(archiveddir, targets + 'Renderer.py')):
+    if targets in archivedTargets():
         logger.warning('The %s target is archived and no longer maintained' % targets)
 
     ok = True
@@ -145,8 +167,8 @@ def main(argv):
             lost = getattr(c, 'unhandledLost', [])
             if lost and strictFlag:
                 for tokenType, value in lost[:10]:
-                    logger.error('--strict: content dropped by \\%s: %r' % (tokenType, value))
-                logger.error('--strict: %d marker(s) with text content had no handler; failing build' % len(lost))
+                    logger.error('Text lost, as this target does not support \\%s: %r' % (tokenType, value))
+                logger.error('%d piece(s) of text lost. Use --lenient to allow this' % len(lost))
                 ok = False
         except Exception as e:
             logger.exception('ERROR IN BUILD')
@@ -162,18 +184,17 @@ def usage():
         USFM-Tools
         ----------
 
-        Build script.  See source for details.
-        
-        In essense:
-        
-        python transform.py
-           --usfmDir=/dir/to/usfm
-           --builtDir=/dir/to/build/in 
-           --name=TranslationFileName (for determining output file names)
-           --target=rendererName (eg rtf or csv)
-           --config=myConfig.config (or default.config by default)
-                
-    """)
+        Makes other formats from USFM.
+
+        --target=       one of: %s
+        --usfmDir=      directory of .usfm files
+        --builtDir=     directory to build in
+        --name=         name for the built files, without an ending
+        --config=       settings. default.config has them all, and is used for any that are not there
+        --lenient       allow text to be lost, if the target does not support its marker
+        -h or --help    for these options
+
+    """ % ', '.join(availableTargets()))
 
 if __name__ == "__main__":
     main(sys.argv[1:])

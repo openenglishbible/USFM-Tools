@@ -250,6 +250,13 @@ def main(argv):
                 with open(arg, 'r') as fin:
                     booklist = fin.read().split('\n')
 
+    if not os.path.isdir(source):
+        print('There is no directory ' + os.path.abspath(source))
+        sys.exit(2)
+    if not doAll and not os.path.isdir(build):
+        print('There is no directory ' + os.path.abspath(build))
+        sys.exit(2)
+
     if doAll == True:
         for tc in tagCombinations(source):
             d = build + '-'.join(tc)
