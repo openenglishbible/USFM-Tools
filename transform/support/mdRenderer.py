@@ -55,7 +55,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
         self.rendered = self.rendered.replace('LORD \'', 'LORD\'')
     
     def writeHeader(self):
-        self.rendered = self.rendered + r'% ' + self.config.get('General', 'name') + '\n\n'
+        self.rendered = r'% ' + self.config.get('General', 'name') + '\n\n' + self.rendered.lstrip('\n')
         
     # Support    
         
