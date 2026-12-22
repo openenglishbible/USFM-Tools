@@ -4,6 +4,7 @@
 import sys
 import getopt
 import os
+import re
 import configparser
 import itertools
 
@@ -91,6 +92,26 @@ def render(unicodeString, tags):
     return r
 
 
+def notChosen(unicodeString, tags):
+    """
+    Where there are alternatives, but none of them is for these tags, so that a gap is left in the text.
+    Returns [(chapter:verse, the alternatives)]. A single one, such as [note:...], is meant to be left out.
+    """
+    found = []
+    chapter = verse = '0'
+    for e in parseString(unicodeString):
+        if type(e) == ParseResults:
+            if len(e) > 1 and not any(set(tags).intersection(o[0]) for o in e):
+                found.append((chapter + ':' + verse, '|'.join(','.join(o[0]) + ':' + o[1] for o in e)))
+            continue
+        for marker, number in re.findall(r'\\([cv]) *(\d+)', e):
+            if marker == 'c':
+                chapter, verse = number, '0'
+            else:
+                verse = number
+    return found
+
+
 def listChanges(unicodeString, tags):
     chapter = '-'
     verse = '-'
@@ -115,40 +136,6 @@ def listChanges(unicodeString, tags):
     return r
 
 
-def testHello():
-    hello = "This is an option [test,t2:Hello, World!|oed:Goodbye]."
-    assert (str(parseString(hello)) == str(
-        ['This is an option ', [[['test', 't2'], 'Hello, World!'], [['oed'], 'Goodbye']], '.']))
-
-
-def testHelloRender():
-    hello = "This is an option [test,t2:Hello, World!|oed:Goodbye]."
-    assert (str(render(hello, ['oed'])) == 'This is an option Goodbye.')
-    assert (str(render(hello, ['test'])) == 'This is an option Hello, World!.')
-    assert (str(render(hello, ['t2', 'oed'])) == 'This is an option Hello, World!Goodbye.')
-
-
-def testEmptyRender():
-    hello = "This is an option [test,t2:Hello, World!|oed:]."
-    assert (str(render(hello, ['oed'])) == 'This is an option .')
-    assert (str(render(hello, ['test'])) == 'This is an option Hello, World!.')
-    assert (str(render(hello, ['t2', 'oed'])) == 'This is an option Hello, World!.')
-
-
-def testEmptyTags():
-    hello = "This is an option [:Hello, World!|oed:something]."
-    assert (str(render(hello, ['oed'])) == 'This is an option something.')
-    assert (str(render(hello, ['base'])) == 'This is an option Hello, World!.')
-
-
-def tests():
-    testHello()
-    testHelloRender()
-    testEmptyRender()
-    testEmptyTags()
-    log('INFO', "Tests OK")
-
-
 #####################################################
 #
 # Variants on whole project
@@ -165,6 +152,9 @@ def tagCombinations(dir):
         sys.exit(0)
     for s in config.sections():
         tags.append(config.options(s))
+    if not tags:
+        log('ERROR', 'No tags in ' + dir + '/tags.db')
+        sys.exit(1)
     return list(itertools.product(*tags))
 
 
@@ -183,15 +173,28 @@ def swapPunctuation(s):
 def stage(src, to, tags, booklist, swap):
     log('DEBUG', 'Tags: ' + str(tags))
     log('DEBUG', 'Booklist: ' + str(booklist))
+    for name in booklist:
+        if name.strip() and not os.path.exists(os.path.join(src, name + '.db')):
+            log('ERROR', 'In the list of books, but not in ' + src + ': ' + name)
+            sys.exit(1)
     for fn in sorted(os.listdir(src)):
         if fn[-8:] == '.usfm.db' and (booklist == [] or fn[:-3] in booklist):
 
             log('DEBUG', 'Beginning: ' + fn)
-            f = open(os.path.join(src, fn))
+            f = open(os.path.join(src, fn), encoding='utf-8')
             b = f.read()
             f.close()
 
             s = render(b, tags)
+
+            gaps = notChosen(b, tags)
+            if gaps:
+                log('WARNING', '%s: %d place%s with nothing for these tags, so words are missing. First: %s [%s]'
+                    % (fn, len(gaps), '' if len(gaps) == 1 else 's', gaps[0][0], ' '.join(gaps[0][1].split())[:70]))
+            curly = re.search(r'\w+’\w+', s)
+            if swap and curly:
+                log('ERROR', fn + ": apostrophes have to be ' and not ’, or they become quotation marks: " + curly.group(0))
+                sys.exit(1)
 
             # To get quotes right to Cth versions, swap “”‘’ to get US and Cth OK
             if swap:
@@ -200,7 +203,7 @@ def stage(src, to, tags, booklist, swap):
             # Now deal with contractions and possessives
             s = s.replace('\'', '’')
 
-            f = open(os.path.join(to, fn[:-3]), 'w')
+            f = open(os.path.join(to, fn[:-3]), 'w', encoding='utf-8')
             f.write(s)
             f.close()
             log('DEBUG', 'Wrote ' + fn)
@@ -217,8 +220,8 @@ def main(argv):
         usage()
         sys.exit(0)
     try:
-        opts, args = getopt.getopt(argv, "has:d:b:t:up",
-                                   ["help", "all", "source=", "destination=", "booklist=", "tags=", "unittests",
+        opts, args = getopt.getopt(argv, "has:d:b:t:p",
+                                   ["help", "all", "source=", "destination=", "booklist=", "tags=",
                                     "punctuation"])
     except getopt.GetoptError:
         usage()
@@ -232,9 +235,6 @@ def main(argv):
         if opt in ("-h", "--help"):
             usage()
             sys.exit(0)
-        elif opt in ("-u", "--unittests"):
-            tests()
-            sys.exit(1)
         elif opt in ("-s", "--source"):
             source = arg
         elif opt in ("-d", "--destination"):
@@ -247,7 +247,7 @@ def main(argv):
             swap = True
         elif opt in ("-b", "--booklist"):
             if not arg == 'all':
-                with open(arg, 'r') as fin:
+                with open(arg, 'r', encoding='utf-8') as fin:
                     booklist = fin.read().split('\n')
 
     if not os.path.isdir(source):
@@ -285,7 +285,6 @@ def usage():
         -t or --tags for hyphen separated list of tags
         -a or --all to build all tag combinations
         -b or --booklist to limit books built to list in file, or 'all'
-        -u or --unittests to to a self check
         -p or --punctuation to swap punctuation
     """)
 

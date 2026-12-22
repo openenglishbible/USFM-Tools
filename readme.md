@@ -2,23 +2,38 @@
 
 ## About
 
-This is a respository of useful tools for working with USFM.
+This is a repository of useful tools for working with USFM.
 
 The tools are written in Python 3.
 
 So far there is:
 
 * *check* - a linter to check for common errors in USFM coding
-* *tranform* - a system to render USFM to a number of other formats such as PDF, markdown and docx.
-* *variant* - a lightweight micro-tool to maintain multiple variants of a text within a single USFM film
+* *transform* - a system to render USFM to a number of other formats such as PDF, markdown and docx.
+* *variant* - a lightweight micro-tool to maintain multiple variants of a text within a single USFM file
 * *report* - reports to help with a translation: progress, comparisons and consistency
 * *verify* - checks that files made by *transform* have exactly the same words and verses as the USFM
 
-These can be accessed through the `usfm-tool` command.
+These can be accessed through the `usfm-tools` command, which needs [uv](https://docs.astral.sh/uv/). `usfm-tools TOOL --help` lists the options of each.
 
 The tools are under the MIT licence.
 
-Documentation is currently, um, somwhat limited... (sorry)
+What to install for some formats, and how to add another, is in [transform/readme.md](transform/readme.md).
+
+## Variants
+
+A `.usfm.db` file is USFM with alternatives in it, each with one or more tags:
+
+    \v 1 “My [us:honor|cth:honour],” he said, “it's [neut,nrsv:theirs|masc:his].”
+
+*variant* makes a `.usfm` file with those that have any of the tags given:
+
+    usfm-tools variant -s /path/to/source -d /path/to/usfm -t us-nrsv-neut -b all
+    usfm-tools variant -s /path/to/source -d /path/to/usfm -t cth-nrsv-neut -b /path/to/books-in-release --punctuation
+
+* `--punctuation` swaps “ ” and ‘ ’. Apostrophes have to be `'` in the source, so that they are not swapped. They are made curly afterwards
+* a single one that is not chosen, such as `[note:Check this]`, is left out
+* there is a warning if there are two or more and none is chosen, as words would be missing
 
 ## Formats
 
