@@ -1,8 +1,8 @@
 // Reference search: jumps to references like "Ps 23" or "1 John 2 3".
 // The books available in this release are generated into bookmap.js
 // (var oebBooks, keyed by space-stripped book name); this file holds the
-// names and abbreviations. Unknown or unbuilt books get a message
-// instead of a broken link. No dependencies.
+// names and abbreviations. References to anything not in this
+// release get a message instead of a broken link. No dependencies.
 (function () {
     // Every book, with common abbreviations that are not simply the start of
     // its name. Keys match those in bookmap.js.
@@ -60,12 +60,36 @@
         return key && { key: key, first: parseInt(m[2], 10), second: parseInt(m[3], 10) };
     }
 
-    // "1 John 2 3" -> "1-john.html#002003"; null when no built book matches.
+    function count(n, thing) {
+        return n + ' ' + thing + (n === 1 ? '' : 's');
+    }
+
+    // "1 John 2 3" -> { target: "1-john.html#002003" }, or { message: ... }
+    // when there is no such place in this release.
     function lookup(raw) {
-        if (typeof oebBooks === 'undefined') { return null; }
         var ref = parse(raw);
-        if (!ref || !oebBooks[ref.key]) { return null; }
-        return oebBooks[ref.key] + '#' + pad(ref.first || 1) + pad(ref.second || 1);
+        if (!ref) { return { message: 'Sorry, that reference was not recognised' }; }
+        var name = ref.key.replace(/^(\d)/, '$1 ').replace('SongofSolomon', 'Song of Solomon');
+        var book = oebBooks[ref.key];
+        if (!book) { return { message: name + ' is not in this release' }; }
+        var verses = book[1];   // number of verses in each chapter
+        var chapter = isNaN(ref.first) ? 1 : ref.first;
+        var verse = isNaN(ref.second) ? 1 : ref.second;
+        if (verses.length === 1 && isNaN(ref.second)) {
+            // "Jude 5" means verse 5
+            verse = chapter;
+            chapter = 1;
+        }
+        if (chapter < 1 || chapter > verses.length) {
+            return { message: name + ' has ' + count(verses.length, 'chapter') };
+        }
+        if (!verses[chapter - 1]) {
+            return { message: name + ' ' + chapter + ' is not in this release' };
+        }
+        if (verse < 1 || verse > verses[chapter - 1]) {
+            return { message: name + ' ' + chapter + ' has ' + count(verses[chapter - 1], 'verse') };
+        }
+        return { target: book[0] + '#' + pad(chapter) + pad(verse) };
     }
 
     document.addEventListener('DOMContentLoaded', function () {
@@ -74,9 +98,10 @@
         if (!form || !input) { return; }
         form.addEventListener('submit', function (event) {
             event.preventDefault();
-            var target = lookup(input.value);
-            if (target) {
-                window.location.href = target;
+            if (!input.value.trim() || typeof oebBooks === 'undefined') { return; }
+            var found = lookup(input.value);
+            if (found.target) {
+                window.location.href = found.target;
                 return;
             }
             var msg = form.querySelector('.jumpmsg');
@@ -86,7 +111,7 @@
                 msg.setAttribute('aria-live', 'polite');
                 form.appendChild(msg);
             }
-            msg.textContent = 'Book not found in this release';
+            msg.textContent = found.message;
         });
     });
 })();
