@@ -69,8 +69,13 @@ if [ $1 = 'transform' ]; then
     exit 
 fi
 
+if [ $1 = 'verify' ]; then
+	uv run --quiet transform/verify.py "${@:2}"
+    exit 
+fi
+
 #
 # Just in case
 #
-echo Please choose one of 'variant', 'check' or 'transform'
+echo Please choose one of 'variant', 'check', 'transform' or 'verify'
 exit 1

@@ -3,6 +3,7 @@
 
 import codecs
 import os
+import re
 
 import abstractRenderer
 import books
@@ -10,10 +11,6 @@ import books
 #
 #   Renderer for Accordance - accordancebible.com
 #
-
-IN = 1
-OUT = 2
-JUSTOUT = 3
 
 class Renderer(abstractRenderer.AbstractRenderer):
     
@@ -32,7 +29,6 @@ class Renderer(abstractRenderer.AbstractRenderer):
         self.cv = '001'    # Currrent Verse  
         self.infootnote = False
         self.verseHadContent = True
-        self.ndStatus = OUT
         self.beforeFirstVerse = True
         self.needsParagraph = True
         self.inEmphasis = False
@@ -47,8 +43,6 @@ class Renderer(abstractRenderer.AbstractRenderer):
     #   SUPPORT
 
     def escape(self, s):
-        if self.ndStatus == IN: return s.strip()
-        if self.ndStatus == JUSTOUT: self.ndStatus = OUT ; return ' ' + s if s[0].isalnum() else s
         return '' if self.infootnote else s
         
     def write(self, s):
@@ -69,7 +63,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
         self.cv = token.value.zfill(3)
         if not self.verseHadContent: self.write(' ~')
         self.verseHadContent = False
-        if self.cv.isdigit():
+        if re.fullmatch(r'\d+(-\d+)?', self.cv):
             if self.beforeFirstVerse:
                 # No \n on first line
                 self.beforeFirstVerse = False
@@ -87,17 +81,17 @@ class Renderer(abstractRenderer.AbstractRenderer):
         self.verseHadContent = True
         if self.inEmphasis:
             self.write('<i>')
-        self.write(self.escape(token.value + ' '))
+        self.write(self.escape(token.value))
         if self.inEmphasis:
             self.write('</i>')
     def render_f_s(self, token):     self.write('<sup>[')
     def render_f_e(self, token):     self.write(']</sup>')
-    def render_p(self, token):       self.endTitle() ; self.needsParagraph = True
-    def render_pi(self, token):      self.endTitle() ; self.needsParagraph = True
-    def render_m(self, token):       self.endTitle() ; self.needsParagraph = True
-    def render_nb(self, token):      self.endTitle() ; self.needsParagraph = True
-    def render_nd_s(self,token):     self.ndStatus = IN; self.write('<c>')
-    def render_nd_e(self,token):     self.ndStatus = JUSTOUT; self.write('</c>')
+    def render_p(self, token):       self.newParagraph()
+    def render_pi(self, token):      self.newParagraph()
+    def render_m(self, token):       self.newParagraph()
+    def render_nb(self, token):      self.newParagraph()
+    def render_nd_s(self,token):     self.write('<c>')
+    def render_nd_e(self,token):     self.write('</c>')
     def render_q1(self, token):      self.endTitle() ; self.write('<br>\t')
     def render_q2(self, token):      self.endTitle() ; self.write('<br>\t\t') 
     def render_q3(self, token):      self.endTitle() ; self.write('<br>\t\t\t') 
@@ -117,6 +111,12 @@ class Renderer(abstractRenderer.AbstractRenderer):
                 self.f.write('\n')
             self.f.write('Psa ' + str(int(self.cc)) + ':0 ¶ ')
             self.title = ''
+
+    def newParagraph(self):
+        # Marked at the next verse, but in the middle of one still a space
+        self.endTitle()
+        self.write(' ')
+        self.needsParagraph = True
 
     def endTitle(self):
         # The text of the title follows \d, up to the next line or paragraph

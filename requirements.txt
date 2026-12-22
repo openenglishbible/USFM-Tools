@@ -1,4 +1,8 @@
+appdirs==1.4.4
 lxml==5.3.0
 pyparsing==3.0.9
 python-docx==1.1.2
+regex==2026.12.19
+rply==0.7.8
 typing-extensions==4.12.2
+usfmtc==0.4.11

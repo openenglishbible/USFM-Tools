@@ -62,19 +62,11 @@ class Renderer(abstractRenderer.AbstractRenderer):
             p = p + '<w:i/>'
         return '<w:rPr>' + p + '</w:rPr>' if p else ''
 
-    def addRun(self, text, props='', literal=False):
+    def addRun(self, text, props=''):
         runs = self.currentRuns()
         if runs is None:
             self.openParagraph('Normal')
             runs = self.currentRuns()
-        if not literal:
-            # Insert the space lost at USFM line breaks, but never double
-            # one up or push punctuation away from its word.
-            tail = runs[-1][1] if runs else ''
-            if (tail and not tail.endswith(' ') and text
-                    and not text.startswith((' ', ',', '.', ';', ':', '!', '?',
-                                             '’', '”', ')', '*'))):
-                text = ' ' + text
         runs.append((props, text))
 
     def addMarkerRun(self, xml):

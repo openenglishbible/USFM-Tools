@@ -1,0 +1,16 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: typst-community/setup-typst@v4
+      - run: uv run python -m unittest discover -s check
+      - run: uv run python -m unittest discover -s tests

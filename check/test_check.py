@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 #
-#   Run with: python3 -m unittest discover -s check
+#   Run with: uv run python -m unittest discover -s check
 #
 
 import contextlib
@@ -17,15 +17,27 @@ import check
 START = '\\id OBA\n\\h Obadiah\n\\mt Obadiah\n\\c 1\n\\s Heading\n\\p\n'
 
 
-def run(usfm, oeb=False):
-    """ Returns (number of errors, output) """
+def run(usfm, oeb=False, counts=False):
+    """ Returns (number of errors, output). Most of the examples are too short for counts. """
     with tempfile.TemporaryDirectory() as d:
         with open(os.path.join(d, '31-Obadiah.usfm'), 'w', encoding='utf-8') as f:
             f.write(usfm)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            errors = check.Checker().check(d, oeb)
+            checker = check.Checker()
+            if not counts:
+                checker.checkVerseCounts = lambda book: None
+            errors = checker.check(d, oeb)
         return errors, out.getvalue()
+
+
+class TestVerseCounts(unittest.TestCase):
+
+    def testLastVerse(self):
+        verses = ''.join('\\v %d A\n' % n for n in range(1, 21))
+        self.assertIn('ERROR 1:20 (line 26): chapter 1 ends at verse 20, but should end at 21',
+                      run(START + verses, counts=True)[1])
+        self.assertEqual(run(START + verses + '\\v 21 A\n', counts=True)[0], 0)
 
 
 class TestErrors(unittest.TestCase):
@@ -45,6 +57,7 @@ class TestErrors(unittest.TestCase):
         self.assertError(START + '\\v 1 A\n\\v 3 B\n', 'ERROR 1:3 (line 8): verse 3 follows verse 1')
         self.assertError(START + '\\v 1 A\n\\v 1 B\n', 'verse 1 is repeated')
         self.assertError(START + '\\v 2 A\n', 'chapter starts at verse 2')
+        self.assertError(START + '\\v 1\n\\v 2 B\n', 'verse 1 has no text')
         self.assertError(START + '\\v one A\n', 'without a verse number')
         # One verse out of place is not an error for every verse after it
         self.assertError(START + '\\v 1 A\n\\v 3 B\n\\v 2 C\n\\v 3a D\n\\v 4 E\n', 'verse 2 follows verse 3', 2)
@@ -57,6 +70,7 @@ class TestErrors(unittest.TestCase):
     def testParagraphs(self):
         self.assertError(START + '\\v 1 A\n\\b\n\\v 2 B\n\\v 3 C\n', '1:2 (line 9): text with no')
         self.assertError(START + '\\v 1 A\n\\s Heading\n\\v 2 B\n', 'text with no')
+        self.assertError(START + '\\v 1 A\n\\s Heading\nMore A\n\\p\n\\v 2 B\n', '1:1 (line 9): text with no')
 
     def testStyles(self):
         self.assertError(START + '\\v 1 \\wj A\n\\v 2 B\n', '\\wj is not closed')
@@ -69,6 +83,11 @@ class TestErrors(unittest.TestCase):
         self.assertError(START + '\\v 1 A\n\\b text\n', 'cannot have text')
         self.assertError('\\c 1\n\\p\n\\v 1 A\n', 'does not start with \\id')
         self.assertError(START + '\\v 1\n\\p A\n', 'put \\p before the verse')
+
+    def testSecondParser(self):
+        self.assertError(START + '\\v 1 A\\f + \\fr 1:1 \\ft B\\f* \\zz C\n', 'unknown marker \\zz')
+        errors, out = run(START + '\\v 1 A\n\\p\n\\v 2 B\n')
+        self.assertNotIn('usfmtc', out)
 
     def testNothingToCheck(self):
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):

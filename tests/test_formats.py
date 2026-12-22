@@ -1,0 +1,95 @@
+# -*- coding: utf-8 -*-
+#
+#   Builds the small made-up books in tests/usfm in every format, and checks
+#   that each has the same text as the USFM.
+#
+#   Run with: uv run python -m unittest discover -s tests
+#
+
+import contextlib
+import io
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+USFM = os.path.join(ROOT, 'tests', 'usfm')
+TRANSFORM = os.path.join(ROOT, 'transform', 'transform.py')
+sys.path.insert(0, os.path.join(ROOT, 'transform'))
+import verify
+
+# Libertinus comes with Typst, so there is nothing to download
+CONFIG = """
+[General]
+name = Test Bible
+[HTML]
+frontLogo = %s
+[Typst]
+bodyFont = Libertinus Serif
+saveTypst = true
+""" % os.path.join(ROOT, 'transform', 'support', 'htmlsupport', 'favicon.svg')
+
+TARGETS = {'md': '.md', 'singlehtml': '.html', 'html': '_html', 'epub': '.epub', 'rtf': '.rtf', 'docx': '.docx',
+           'ascii': '.txt', 'accordance': '.accordance.txt', 'csv': '.csv', 'json': '.json', 'typst': '.typ'}
+
+
+class TestFormats(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.TemporaryDirectory()
+        cls.built = cls.dir.name
+        config = os.path.join(cls.built, 'test.config')
+        with open(config, 'w') as f:
+            f.write(CONFIG)
+        cls.running = {}
+        for target in TARGETS:
+            if target == 'typst' and not shutil.which(os.environ.get('TYPST', 'typst')):
+                continue
+            cls.running[target] = subprocess.Popen(
+                [sys.executable, TRANSFORM, '--target=' + target, '--usfmDir=' + USFM, '--builtDir=' + cls.built,
+                 '--name=Test', '--config=' + config], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        cls.results = {t: (p.communicate()[0], p.returncode) for t, p in cls.running.items()}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dir.cleanup()
+
+    def checkFormat(self, target):
+        if target not in self.results:
+            self.skipTest(target + ' is not installed')
+        output, status = self.results[target]
+        self.assertEqual(status, 0, output)
+        ending = TARGETS[target]
+        read, options = verify.FORMATS[ending]
+        expected = verify.readUsfm(USFM, **options)
+        self.assertGreater(len(expected), 100)
+        self.assertIsNone(verify.difference(expected, read(os.path.join(self.built, 'Test' + ending))))
+
+    def testVerifyFindsMistakes(self):
+        # Joined words, a missing word and a wrong verse number
+        text = verify.readFile(os.path.join(self.built, 'Test.md'))
+        for a, b in (('A chapter', 'Achapter'), ('They listened', 'They'), ('[2:3]', '[2:4]')):
+            self.assertIn(a, text)
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, 'Bad.md'), 'w', encoding='utf-8') as f:
+                    f.write(text.replace(a, b, 1))
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(verify.verify(USFM, d, 'Bad'), 1)
+
+    def testEveryTargetIsTested(self):
+        support = os.path.join(ROOT, 'transform', 'support')
+        targets = {m.group(1) for m in (re.fullmatch(r'(\w+)Renderer\.py', f) for f in os.listdir(support)) if m}
+        self.assertEqual(targets - {'abstract'}, set(TARGETS))
+
+
+for _target in TARGETS:
+    setattr(TestFormats, 'test_' + _target, lambda self, t=_target: self.checkFormat(t))
+
+
+if __name__ == '__main__':
+    unittest.main()

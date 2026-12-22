@@ -10,6 +10,7 @@ requires-python = ">=3.13"
 dependencies = [
     "pyparsing==3.0.9",
     "python-docx==1.1.2",
+    "usfmtc==0.4.11",
 ]
 
 

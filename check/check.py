@@ -14,6 +14,9 @@ import sys
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'transform', 'support'))
 import books
 
+import usfmtc
+from usfmtc.versification import cached_versification
+
 # A new paragraph or line of poetry, which text can follow
 PARAGRAPHS = {'p', 'm', 'pmo', 'pmc', 'pmr', 'mi', 'cls', 'pc', 'pr', 'nb', 'd', 'tr', 'ip'}
 PARAGRAPHS |= {m + n for m in ('pi', 'li', 'ph', 'q', 'qm', 'io') for n in ('', '1', '2', '3', '4')}
@@ -99,6 +102,8 @@ class Checker(object):
                 errors += 1
                 continue
             self.checkStructure(book)
+            self.checkVerseCounts(book)
+            self.checkParser(book)
             self.checkStyle(book)
             if oeb:
                 self.checkWords(book)
@@ -213,8 +218,11 @@ class Checker(object):
                 inParagraph, reported = True, False
             elif name in LINES:
                 inParagraph = reported = False
-                if not text.strip():
+                line, _, rest = text.partition('\n')
+                if not line.strip():
                     book.error(position, '\\%s with no text' % name)
+                if rest.strip():
+                    needParagraph(m.end() + len(line) + 1)
             elif name in BREAKS:
                 inParagraph = reported = False
                 if text.strip():
@@ -247,10 +255,44 @@ class Checker(object):
             elif max(chapters) > expected:
                 book.error(len(u), 'has %d chapters, but should have %d' % (max(chapters), expected))
 
+        for m in re.finditer(r'\\v (\S+)\s+(?=\\(?:v|c|s|ms|b)[0-9]?\s)', u):
+            book.error(m.start(), 'verse %s has no text' % m.group(1))
         for m in re.finditer(r'\\f \+ (?!\\fr )', u):
             book.error(m.start(), 'footnote without a \\fr reference')
         for m in re.finditer(r'^\\v \d+\n\\(p|q)', u, re.M):
             book.error(m.start(), 'put \\%s before the verse, not after it' % m.group(1))
+
+    def checkVerseCounts(self, book):
+        # Against the usual English numbering
+        code = book.usfm[4:7]
+        if code not in books.silNames[1:]:
+            return
+        totals = cached_versification('eng')[code]      # verses up to the end of each chapter
+        last = {}
+        for position, chapter, verse in book.places:
+            if verse:
+                number = int(re.findall(r'\d+', verse)[-1])
+                last[int(chapter)] = max((number, position), last.get(int(chapter), (0, 0)))
+        for chapter, (number, position) in last.items():
+            if 0 < chapter < len(totals):
+                expected = totals[chapter] - totals[chapter - 1]
+                if number != expected:
+                    book.error(position, 'chapter %d ends at verse %d, but should end at %d'
+                               % (chapter, number, expected))
+
+    def checkParser(self, book):
+        # A second opinion, from the USFM Technical Committee's own parser
+        starts = [0] + [m.end() for m in re.finditer('\n', book.usfm)]
+        known = {book.usfm.count('\n', 0, position) for position, message in book.errors}
+        try:
+            found = usfmtc.USX.fromUsfm(book.usfm).errors or []
+        except Exception as e:
+            book.error(0, 'usfmtc could not read this: %s: %s' % (type(e).__name__, e))
+            return
+        for error in found:
+            line = error[1].l if len(error) > 1 and hasattr(error[1], 'l') else 0     # counts from 0
+            if line not in known:
+                book.error(starts[min(max(line, 0), len(starts) - 1)], 'usfmtc: ' + ' '.join(str(error[0]).split()))
 
     #
     #   Suggestions
