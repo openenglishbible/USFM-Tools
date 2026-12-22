@@ -1,0 +1,96 @@
+# -*- coding: utf-8 -*-
+#
+#   Run with: python3 -m unittest discover -s check
+#
+
+import contextlib
+import io
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check
+
+# Obadiah has one chapter
+START = '\\id OBA\n\\h Obadiah\n\\mt Obadiah\n\\c 1\n\\s Heading\n\\p\n'
+
+
+def run(usfm, oeb=False):
+    """ Returns (number of errors, output) """
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, '31-Obadiah.usfm'), 'w', encoding='utf-8') as f:
+            f.write(usfm)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            errors = check.Checker().check(d, oeb)
+        return errors, out.getvalue()
+
+
+class TestErrors(unittest.TestCase):
+
+    def assertError(self, usfm, expected, count=1):
+        errors, out = run(usfm)
+        self.assertIn(expected, out)
+        self.assertEqual(errors, count, out)
+
+    def testGood(self):
+        good = (START + '\\v 1 One \\nd Lord\\nd* two.\\f + \\fr 1:1 \\ft Or \\em x\\em*.\\f*\n\\b\n\\q\n\\v 2-3 Two\n'
+                '\\q2 \\wj “Three \\+nd Lord\\+nd*.”\\wj*\n\\v 4a Four\n\\v 4b More\n\\m\n\\v 5 End.\n')
+        self.assertEqual(run(good)[0], 0, run(good)[1])
+        self.assertIn('0 suggestions', run(good)[1])
+
+    def testVerses(self):
+        self.assertError(START + '\\v 1 A\n\\v 3 B\n', 'ERROR 1:3 (line 8): verse 3 follows verse 1')
+        self.assertError(START + '\\v 1 A\n\\v 1 B\n', 'verse 1 is repeated')
+        self.assertError(START + '\\v 2 A\n', 'chapter starts at verse 2')
+        self.assertError(START + '\\v one A\n', 'without a verse number')
+        # One verse out of place is not an error for every verse after it
+        self.assertError(START + '\\v 1 A\n\\v 3 B\n\\v 2 C\n\\v 3a D\n\\v 4 E\n', 'verse 2 follows verse 3', 2)
+
+    def testChapters(self):
+        self.assertError(START + '\\v 1 A\n\\c 2\n\\p\n\\v 1 B\n', 'has 2 chapters, but should have 1')
+        self.assertError(START.replace('OBA', 'JOL') + '\\v 1 A\n', 'ends at chapter 1 of 3')
+        self.assertError(START.replace('OBA', 'JOL') + '\\v 1 A\n\\c 3\n\\p\n\\v 1 B\n', 'chapter 3 follows chapter 1')
+
+    def testParagraphs(self):
+        self.assertError(START + '\\v 1 A\n\\b\n\\v 2 B\n\\v 3 C\n', '1:2 (line 9): text with no')
+        self.assertError(START + '\\v 1 A\n\\s Heading\n\\v 2 B\n', 'text with no')
+
+    def testStyles(self):
+        self.assertError(START + '\\v 1 \\wj A\n\\v 2 B\n', '\\wj is not closed')
+        self.assertError(START + '\\v 1 \\nd Lord A\n', '\\nd is not closed')
+        self.assertError(START + '\\v 1 A\\wj*\n', 'nothing to close')
+        self.assertError(START + '\\v 1 A\\f + \\fr 1:1 \\ft B\n', '\\f is not closed')
+
+    def testMarkers(self):
+        self.assertError(START + '\\v 1 A \\sea B\n', 'unknown marker \\sea')
+        self.assertError(START + '\\v 1 A\n\\b text\n', 'cannot have text')
+        self.assertError('\\c 1\n\\p\n\\v 1 A\n', 'does not start with \\id')
+        self.assertError(START + '\\v 1\n\\p A\n', 'put \\p before the verse')
+
+    def testNothingToCheck(self):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(check.Checker().check(d), 1)
+
+
+class TestSuggestions(unittest.TestCase):
+
+    def testStyle(self):
+        errors, out = run(START + '\\v 1 It’s – fine , a - b.\n\\v 2 It\'s\n')
+        self.assertEqual(errors, 0, out)
+        for expected in ('Space before ,: 1:1', 'Hyphen, should be', 'Straight apostrophe: 1:2'):
+            self.assertIn(expected, out)
+
+    def testWords(self):
+        usfm = START + '\\rem the lad\n\\v 1 “Thou shall fear of the \\nd Lord\\nd*,” said a ladder.\n'
+        self.assertNotIn('Archaic', run(usfm)[1])
+        out = run(usfm, True)[1]
+        for expected in ('Archaic "thou": 1:1', 'Old fashioned "shall"', 'Fear of God'):
+            self.assertIn(expected, out)
+        self.assertNotIn('lad"', out)
+
+
+if __name__ == '__main__':
+    unittest.main()

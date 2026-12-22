@@ -1,267 +1,291 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+#
+#   Checks USFM files. Errors are faults that lose text, lose its place or
+#   break the output, and make the command fail. Suggestions are matters of
+#   style, and do not.
+#
 
+import getopt
 import os
 import re
 import sys
-import getopt
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'transform', 'support'))
+import books
+
+# A new paragraph or line of poetry, which text can follow
+PARAGRAPHS = {'p', 'm', 'pmo', 'pmc', 'pmr', 'mi', 'cls', 'pc', 'pr', 'nb', 'd', 'tr', 'ip'}
+PARAGRAPHS |= {m + n for m in ('pi', 'li', 'ph', 'q', 'qm', 'io') for n in ('', '1', '2', '3', '4')}
+PARAGRAPHS |= {'iot'}
+# Whole lines, which end the paragraph before them
+LINES = {'sr', 'r', 'mr', 'sp', 'cl', 'cp', 'cd', 'qr', 'qc', 'qa', 'lit', 'periph'}
+LINES |= {m + n for m in ('mt', 'mte', 'ms', 's', 'is') for n in ('', '1', '2', '3')}
+# Not part of the text
+METADATA = {'usfm', 'id', 'ide', 'sts', 'rem', 'h', 'h1', 'h2', 'h3', 'toc1', 'toc2', 'toc3'}
+BREAKS = {'b', 'pb'}
+NOTES = {'f', 'fe', 'x'}
+# Parts of a note, which do not need to be closed
+NOTE_PARTS = {'fr', 'ft', 'fk', 'fq', 'fqa', 'fl', 'fp', 'fv', 'fm', 'fdc', 'xo', 'xt', 'xk', 'xq', 'xot', 'xnt', 'xdc'}
+STYLES = {'add', 'bk', 'dc', 'k', 'nd', 'ord', 'pn', 'qt', 'sig', 'sis', 'tl', 'wj', 'em', 'bd', 'it', 'bdit',
+          'no', 'sc', 'qs', 'qac', 'rq', 'ca', 'va', 'vp', 'ior', 'fig', 'ndx', 'pro', 'w', 'wg', 'wh'}
+TABLE_CELLS = {m + n for m in ('th', 'thr', 'tc', 'tcr') for n in '12345'}
+
+MARKER = re.compile(r'\\(\+?[a-z]+[0-9]?\*?)')
+
+MAX_REFERENCES = 8
+
+UNWANTED = {
+    'Unwanted': ['kid', 'lad'],
+    'Archaic': ['ere', 'thou', 'thee', 'thine'],
+    'Old fashioned': ['befallen', 'lest', 'shall', 'mantle', 'builded', 'she-goat', 'she-donkey', 'she-goats',
+                      'she-donkeys', 'jest', 'jesting', 'loin', 'loins', 'awoke'],
+    'Inappropriate': ['ass', 'whore', 'harlot', 'crippled', 'cripple', 'lame'],
+    'Divine name': ['Jehovah'],
+}
+
+# Should be reverence, revere
+# Space is needed after 'fear of God ' because of Romans
+FEAR_OF_GOD = ['god-fearing', 'fear God', 'fear of God ', r'fear the \nd Lord\nd*', r'fear of the \nd Lord\nd*']
 
 
-def pos(usfm, index):
-    x = usfm[:index].count('\n')
-    return x
+class Book(object):
+    """ One file, with what was found in it """
+
+    def __init__(self, filename, usfm):
+        self.filename = filename
+        self.usfm = usfm
+        self.errors = []            # (position, message)
+        self.suggestions = []
+        self.places = [(0, '', '')] # (position, chapter, verse), in order
+
+    def error(self, position, message):
+        self.errors.append((position, message))
+
+    def suggest(self, position, message):
+        self.suggestions.append((position, message))
+
+    def suggestAll(self, pattern, message):
+        for m in re.finditer(pattern, self.usfm, re.M):
+            self.suggest(m.start(), message)
+
+    def reference(self, position):
+        chapter = verse = ''
+        for p, c, v in self.places:
+            if p > position:
+                break
+            chapter, verse = c, v
+        line = 'line %d' % (self.usfm[:position].count('\n') + 1)
+        if not chapter:
+            return line
+        return chapter + (':' + verse if verse else '') + ' (' + line + ')'
 
 
 class Checker(object):
-    def loadBooks(self, path):
-        books = {}
-        dirList = os.listdir(path)
+
+    def check(self, path, oeb=False):
+        """ Prints what is found, and returns the number of errors """
         print('Checking ' + path)
-        for fname in dirList:
+        errors = suggestions = files = 0
+        for name in sorted(os.listdir(path)):
+            if name.startswith('.') or not name.endswith('.usfm'):
+                continue
+            files += 1
             try:
-                f = open(path + '/' + fname, 'rt')
-                usfm = f.read()
-                books[fname] = usfm
-                f.close()
-            except:
-                if not fname[0] == '.':  # Ignore hidden files
-                    print('     - Couldn\'t open ' + fname)
-        return books
-
-    def check(self, dir, oeb=False):
-        books = self.loadBooks(dir)
-        for b in sorted(list(books)):
-            print(b)
-            self.testMalformedCodes(b, books[b])
-            self.testDuplicates(b, books[b])
-            self.testMisplacedSpaces(b, books[b])
-            self.testMissingSpaces(b, books[b])
-            self.testExtraSpaces(b, books[b])
-            self.testParas(b, books[b])
-            self.testPoetry(b, books[b])
-            self.testSectionHeaders(b, books[b])
-            self.testWJ(b, books[b])
-            self.testB(b, books[b])
-            self.testM(b, books[b])
-            self.testDash(b, books[b])
-            self.testApostrophe(b, books[b])
-            self.testNesting(b, books[b])
-            self.testFootnotes(b, books[b])
+                with open(os.path.join(path, name), encoding='utf-8') as f:
+                    book = Book(name, f.read())
+            except (OSError, UnicodeDecodeError) as e:
+                print(name + '\n  ERROR could not be read: ' + str(e))
+                errors += 1
+                continue
+            self.checkStructure(book)
+            self.checkStyle(book)
             if oeb:
-                self.testArchaic(b, books[b])
-                self.testOldFashioned(b, books[b])
-                self.testInappropriate(b, books[b])
-                self.testTetragrammaton(b, books[b])
-                self.testUnwanted(b, books[b])
-                self.testFearOfGod(b, books[b])
-                
-    def testFearOfGod(self, b, u):
-        # Should be reverence, revere
-        # Space is needed after 'fear of God ' because of Romans
-        unwanted = set(['god-fearing', 'fear God', 'fear of God ', r'fear the \nd Lord\nd*', r'fear of the \nd Lord\nd*'])
-        for phrase in unwanted:
-            if phrase in u:
-                print('  Fear of God: "' + phrase + '"')
+                self.checkWords(book)
+            self.report(book)
+            errors += len(book.errors)
+            suggestions += len(book.suggestions)
+        if files == 0:
+            print('  ERROR no .usfm files found')
+            errors += 1
+        print('%d files: %d errors, %d suggestions' % (files, errors, suggestions))
+        return errors
 
-    def testUnwanted(self, b, u):
-        w = re.split(r' |\n|\t|\.|,|\?|\;|\'|\"', u)
-        w = set([x.lower() for x in w])
-        unwanted = set(['kid', 'lad'])
-        i = w.intersection(unwanted)
-        if len(i) > 0:
-            print('  Unwanted: ', ' '.join(i))
+    def report(self, book):
+        if not book.errors and not book.suggestions:
+            return
+        print(book.filename)
+        for position, message in sorted(book.errors):
+            print('  ERROR ' + book.reference(position) + ': ' + message)
+        grouped = {}
+        for position, message in sorted(book.suggestions):
+            references = grouped.setdefault(message, [])
+            if book.reference(position) not in references:
+                references.append(book.reference(position))
+        for message, references in grouped.items():
+            more = len(references) - MAX_REFERENCES
+            print('  ' + message + ': ' + ', '.join(references[:MAX_REFERENCES])
+                  + (' and %d more' % more if more > 0 else ''))
 
-    def testArchaic(self, b, u):
-        w = re.split(r' |\n|\t|\.|,|\?|\;|\'|\"', u)
-        w = set([x.lower() for x in w])
-        archaicisms = set(['ere', 'thou', 'thee', 'thine'])
-        i = w.intersection(archaicisms)
-        if len(i) > 0:
-            print('  Archaisms: ', ' '.join(i))
+    #
+    #   Errors
+    #
 
-    def testOldFashioned(self, b, u):
-        w = re.split(r' |\n|\t|\.|,|\?|\;|\'|\"', u)
-        w = set([x.lower() for x in w])
-        archaicisms = set(['befallen', 'lest', 'shall', 'mantle', 'builded', 'she-goat', 'she-donkey', 'she-goats', 'she-donkeys', 'jest', 'jesting', 'loin', 'loins', 'awoke'])
-        i = w.intersection(archaicisms)
-        if len(i) > 0:
-            print('  Old Fashioned: ', ' '.join(i))
+    def checkStructure(self, book):
+        u = book.usfm
+        m = re.match(r'\ufeff?\\id (\S+)', u)
+        code = m.group(1) if m else ''
+        if code not in books.bookKeys:
+            book.error(0, 'does not start with \\id and a book code')
+        if u.find('\\\\') != -1:
+            for m in re.finditer(r'\\\\', u):
+                book.error(m.start(), 'doubled backslash')
 
-    def testInappropriate(self, b, u):
-        w = set(re.split(r' |\n|\t|\.|,|\?|\;|\'|\"', u))
-        bad = set(['ass', 'whore', 'harlot', 'crippled', 'cripple', 'lame'])
-        i = w.intersection(bad)
-        if len(i) > 0:
-            print('  Inappropriate: ', ' '.join(i))
+        chapter = verse = 0
+        chapters = set()
+        verses = set()      # in this chapter
+        inParagraph = reported = False
+        styles = []     # open character styles and notes: (marker, position)
 
-    def testTetragrammaton(self, b, u):
-        w = set(re.split(r' |\n|\t|\.|,|\?|\;|\'|\"', u))
-        bad = set(['Jehovah'])
-        i = w.intersection(bad)
-        if len(i) > 0:
-            print('  Jehovah: ', ' '.join(i))
+        def closeStyles():
+            for name, position in styles:
+                book.error(position, '\\%s is not closed before the next paragraph, verse or heading' % name)
+            styles.clear()
 
-    def testMalformedCodes(self, b, u):
-        w = re.split(r' |\n|\t|\.|,|\?|\;|\'|\"', u)
-        self.checkForCode(r'\sea', w, u)
-        for i, l in enumerate(u.split('\n')):
-            if '\\\\' in l:
-                print('  Doubled backslash on line: ' + str(i + 1) + ' of ' + b)
+        def needParagraph(position):
+            # Once for each gap, not for every verse in it
+            nonlocal reported
+            if not inParagraph and not reported:
+                book.error(position, 'text with no \\p, \\q or other paragraph marker')
+                reported = True
 
-    def checkForCode(self, c, w, u):
-        if c in w:  print('     - Malformed code? \'' + c + '\' in ' + u[:50])
+        markers = list(MARKER.finditer(u))
+        if markers and u[:markers[0].start()].strip('\ufeff \n'):
+            book.error(0, 'text before the first marker')
+        for i, m in enumerate(markers):
+            name = m.group(1)
+            position = m.start()
+            text = u[m.end():markers[i + 1].start() if i + 1 < len(markers) else len(u)]
+            closing = name.endswith('*')
+            base = name.strip('+*')
 
-    def testDuplicates(self, b, u):
+            if name in ('c', 'v') or name in PARAGRAPHS or name in LINES or name in BREAKS or name in METADATA:
+                closeStyles()
+
+            if name == 'c':
+                inParagraph = inParagraph and not reported
+                value = text.split()[0] if text.split() else ''
+                if not value.isdigit():
+                    book.error(position, '\\c without a chapter number')
+                    continue
+                book.places.append((position, value, ''))
+                if int(value) in chapters:
+                    book.error(position, 'chapter %s is repeated' % value)
+                elif int(value) != chapter + 1:
+                    book.error(position, 'chapter %s follows chapter %d' % (value, chapter) if chapter
+                               else 'starts at chapter %s' % value)
+                chapters.add(int(value))
+                chapter, verse = int(value), 0
+                verses = set()
+                rest = text.strip()[len(value):].strip()
+                if rest:
+                    book.error(position, 'text on the \\c line')
+            elif name == 'v':
+                value = text.split()[0] if text.split() else ''
+                n = re.fullmatch(r'(\d+)[a-z]?(?:-(\d+)[a-z]?)?', value)
+                if not n:
+                    book.error(position, '\\v without a verse number')
+                    continue
+                book.places.append((position, str(chapter), value))
+                if chapter == 0:
+                    book.error(position, 'verse before the first \\c')
+                first, last = int(n.group(1)), int(n.group(2) or n.group(1))
+                partial = re.search('[b-z]', value) and first == verse     # eg 23b after 23a
+                if value in verses:
+                    book.error(position, 'verse %s is repeated' % value)
+                elif first != verse + 1 and not partial:
+                    book.error(position, 'verse %s follows verse %d' % (value, verse) if verse
+                               else 'chapter starts at verse %s' % value)
+                verses.add(value)
+                verse = last
+                needParagraph(position)
+            elif name in PARAGRAPHS:
+                inParagraph, reported = True, False
+            elif name in LINES:
+                inParagraph = reported = False
+                if not text.strip():
+                    book.error(position, '\\%s with no text' % name)
+            elif name in BREAKS:
+                inParagraph = reported = False
+                if text.strip():
+                    book.error(position, '\\%s cannot have text' % name)
+            elif name in METADATA or name in TABLE_CELLS or base in NOTE_PARTS:
+                pass
+            elif base in STYLES or base in NOTES:
+                if not closing:
+                    needParagraph(position)
+                    styles.append((name, position))
+                elif not styles or name[:-1] not in [s[0] for s in styles]:
+                    book.error(position, '\\%s with nothing to close' % name)
+                else:
+                    while styles[-1][0] != name[:-1]:
+                        inner = styles.pop()
+                        book.error(inner[1], '\\%s is not closed before \\%s' % (inner[0], name))
+                    styles.pop()
+                    if text.strip():
+                        needParagraph(position)
+            else:
+                book.error(position, 'unknown marker \\' + name)
+        closeStyles()
+
+        if code in books.silNames[1:]:
+            expected = books.Books().bookForNumber(books.bookKeys[code]).chapters
+            if chapter == 0:
+                book.error(0, 'no chapters')
+            elif max(chapters) < expected:
+                book.error(len(u), 'ends at chapter %d of %d' % (max(chapters), expected))
+            elif max(chapters) > expected:
+                book.error(len(u), 'has %d chapters, but should have %d' % (max(chapters), expected))
+
+        for m in re.finditer(r'\\f \+ (?!\\fr )', u):
+            book.error(m.start(), 'footnote without a \\fr reference')
+        for m in re.finditer(r'^\\v \d+\n\\(p|q)', u, re.M):
+            book.error(m.start(), 'put \\%s before the verse, not after it' % m.group(1))
+
+    #
+    #   Suggestions
+    #
+
+    def checkStyle(self, book):
+        s = book.suggestAll
         for c in ':.,\'"‘’“”':
-            if c + c in u:
-                print('  Duplicate "' + c + '" in ' + b)
+            s(re.escape(c + c), 'Doubled ' + c)
+        s(r' $', 'Space at the end of a line')
+        for c in '.,;':
+            s(' ' + re.escape(c), 'Space before ' + c)
+        s(r'[.,;:](?![ \n\\”’)0-9]|$)', 'No space after punctuation')
+        s(r'—', 'm-dash, should be an n-dash with spaces')
+        s(r' -|-$', 'Hyphen, should be an n-dash with spaces')
+        s(r'(?<!\s)–', 'n-dash without a space before it')
+        # Fine if there is a marker directly after
+        s(r'–(?![\\\s])', 'n-dash without a space after it')
+        s(r"'", 'Straight apostrophe')
+        s(r'\\[pq]\n+\\c ', 'Paragraph marker just before a chapter, should be after it')
+        # Section headings belong at the start of a chapter, not the end of the one before
+        s(r'^\\s[0-9]? [^\n]*\n+\\c ', 'Heading just before a chapter, should be after it')
+        s(r'\\m\s+(?=\\(?:p|m|b|c|s|q|ms|d|pi|nb)[0-9]?\s)', '\\m with no text')
+        s(r'\\wj (?:(?!\\wj\*)[\s\S])*?\\f ', '\\wj should stop before a footnote and start again after it')
+        s(r'\\em [^\\]+\\nd ', '\\nd inside \\em should be \\+nd')
 
-    def testExtraSpaces(self, b, u):
-        for i, l in enumerate(u.split('\n')):
-            if not l == '' and l[-1] == ' ':
-                print('  Extra space on line: ' + str(i + 1) + ' of ' + b)
-
-    def testMisplacedSpaces(self, b, u):
-        for i, l in enumerate(u.split('\n')):
-            if ' .' in l:
-                print('  Misplaced ~. on line: ' + str(i + 1) + ' of ' + b)
-            if ' ,' in l:
-                print('  Misplaced ~, on line: ' + str(i + 1) + ' of ' + b)
-            if ' ;' in l:
-                print('  Misplaced ~; on line: ' + str(i + 1) + ' of ' + b)
-
-    def testMissingSpaces(self, b, u):
-        t = '.,;:'
-        linenumber = 0
-        for i, c in enumerate(u):
-            if c == '\n':
-                linenumber = linenumber + 1
-            if c in t:
-                if i < len(u) - 1:
-                    if not u[i + 1] in ' \n\\”’)0123456789':
-                        print('  Missing space in ' + b + ' at line ' + str(linenumber))
-
-    def testParas(self, b, u):
-        """
-        When a paragraph and verse start together, always put the paragraph marker before the verse marker.
-        (If there is no actual paragraph starting there, use \nb.)
-        """
-        if '\\p\n\\c' in u:
-            print('  Misplaced Paragraph marker against chapter in: ' + b)
-        rx = re.compile('\\\\v [0-9]+\\n\\\\p')
-        if not rx.search(u) == None:
-            print('  Misplaced Paragraph marker against verse in: ' + b)
-
-    def testSectionHeaders(self, b, u):
-        """
-        Section headers associated with a chapter should appear at the beginning of that chapter rather than the end of it.
-        """
-        i = 0
-        while i < len(u):
-            i = u.find(r'\s', i)
-            if i == -1:
-                return
-            c = u.find(r'\c', i)
-            if c == -1:
-                return
-            if c - i < 50:
-                print('  Misplaced Section Header against chapter in: ' + b)
-            i = c
-
-    def testWJ(self, b, u):
-        r"""
-        Character styles cannot cross paragraph or verse boundaries, but must be stopped and restarted at those points. This is significant with \wj ...\wj*.
-Character styles (like \wj ...\wj*) cannot continue through footnotes, but must be stopped and restarted around the footnote.
-        """
-        i = 0
-        while i < len(u):
-            i = u.find(r'\wj ', i)
-            if i == -1:
-                return
-            f = u.find(r'\f', i)
-            if f == -1:
-                return
-            e = u.find(r'\wj*', i)
-            if e == -1:
-                return
-            if f < e:
-                print(r'Interrupted \wj in: ' + b)
-            i = e
-
-    def testB(self, b, u):
-        """
-        \b cannot have text content.
-        """
-        if not u.find(r'\b ') == -1: print('  \\b tag with text content in: ' + b)
-
-    def testM(self, b, u):
-        r"""
-        \m cannot be empty of text content.
-        """
-        i = 0
-        while i < len(u):
-            i = u.find('\\m\n', i)
-            if i == -1: return
-            if not u[i + 3] == '\\': print('  \\m tag with no text content in: ' + b)
-            i = i + 3
-
-    def testDash(self, b, u):
-        """
-        Standard is n-dash with surrounding space
-        """
-        i = u.find('—')
-        if not i == -1:
-            print('  m-dash in ' + b + ' at position ' + str(pos(u, i)))
-        i2 = u.find(' - ')
-        if not i2 == -1:
-            print('  hyphen as n-dash in ' + b + ' at  ' + str(pos(u, i2)))
-        i3 = u.find(' -')
-        if not i3 == -1:
-            print('  hyphen as n-dash in ' + b + ' at  ' + str(pos(u, i3)))
-        i4 = u.find('-\n')
-        if not i4 == -1:
-            print('  hyphen as n-dash in ' + b + ' at  ' + str(pos(u, i4)))
-        rx = re.compile(r'[^\s]–')
-        if not rx.search(u) == None:
-            print('  n-dash without prior space in: ' + b)
-        rx = re.compile(r'–[^\\\s]') # OK if we have token directly after
-        if not rx.search(u) == None:
-            print('  n-dash without subsequent space in: ' + b)
-
-    def testApostrophe(self, b, u):
-        """
-        Simple ascii apostrophe's shouldn't appear in final product
-        """
-        i = u.find('\'')
-        if not i == -1:
-            print('  apostophe in ' + b + ' at line ' + str(pos(u, i)))
-
-    def testNesting(self, b, u):
-        r"""
-        \em I am the \+nd Lord\+nd*\em*
-        """
-        rx = re.compile(r'\\em[^\*][^\\]+\\nd')
-        if not rx.search(u) == None:
-            print('  Possible need for nested markup in: ' + b)
-
-    def testPoetry(self, b, u):
-        """
-        When a poetic line and verse start together, always put the poetry marker before the verse marker.
-        """
-        i = u.find('\\q\n\\c')
-        if not i == -1:
-            print('  Misplaced Poetry marker against chapter in: ' + b + ' at line ' + str(pos(u, i)))
-        rx = re.compile('\\\\v [0-9]+\\n\\\\q').finditer(u)
-        for r in rx:
-            print('  Misplaced poetry marker against verse in: ' + b + ' at line ' + str(pos(u, r.start())))
-
-    def testFootnotes(self, b, u):
-        """
-        Footnotes should have back reference
-        """
-        rx = re.compile(r'\\f \+ [^\\][^f][^r]')
-        if not rx.search(u) == None:
-            print('  Footnote without back reference in: ' + b)
+    def checkWords(self, book):
+        # Blank out the metadata, keeping everything in the same position
+        u = re.sub(r'^\\(?:id|ide|rem|sts|h|toc)[0-9]? .*$', lambda m: ' ' * len(m.group(0)), book.usfm, flags=re.M)
+        for kind, words in UNWANTED.items():
+            for m in re.finditer(r'(?<![\w\\+-])(?:' + '|'.join(words) + r')(?![\w-])', u, re.I):
+                book.suggest(m.start(), kind + ' "' + m.group(0).lower() + '"')
+        for phrase in FEAR_OF_GOD:
+            for m in re.finditer(re.escape(phrase), u):
+                book.suggest(m.start(), 'Fear of God "' + phrase.strip() + '"')
 
 
 def main(argv):
@@ -269,7 +293,7 @@ def main(argv):
         opts, args = getopt.getopt(argv, "hs:", ["help", "source=", 'oeb'])
     except getopt.GetoptError:
         usage()
-        sys.exit(2)
+        return 2
 
     source = ''
     oeb = False
@@ -279,29 +303,31 @@ def main(argv):
             return 0
         elif opt in ("-s", "--source"):
             source = arg
-        elif opt in ("--oeb"):
+        elif opt == "--oeb":
             oeb = True
 
     if source == '':
         usage()
-        return 0
+        return 2
 
-    Checker().check(source, oeb)
+    return 1 if Checker().check(source, oeb) else 0
 
 
 def usage():
     print("""
             USFM-Tools Check
             ----------------
-    
+
             USFM Checker
-    
+
             -h or --help for these options
             -s or --source for directory of source .usfm files
             --oeb to run additional tests related to the OEB
-    
+
+            Errors make the command fail. Suggestions do not.
+
         """)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    sys.exit(main(sys.argv[1:]))
