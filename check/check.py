@@ -158,11 +158,15 @@ class Checker(object):
 
         def needParagraph(position):
             # Once for each gap, not for every verse in it
-            nonlocal reported
-            if not inParagraph and not reported:
+            nonlocal reported, remark
+            if remark and inParagraph:
+                book.error(position, 'text after \\%s is part of it, so it needs \\p, \\m or \\q before it' % remark)
+                remark = None
+            elif not inParagraph and not reported:
                 book.error(position, 'text with no \\p, \\q or other paragraph marker')
                 reported = True
 
+        remark = None
         markers = list(MARKER.finditer(u))
         if markers and u[:markers[0].start()].strip('\ufeff \n'):
             book.error(0, 'text before the first marker')
@@ -176,6 +180,8 @@ class Checker(object):
             if name in ('c', 'v') or name in PARAGRAPHS or name in LINES or name in BREAKS or name in METADATA:
                 closeStyles()
 
+            if name == 'c' or name in PARAGRAPHS or name in LINES or name in BREAKS:
+                remark = None
             if name == 'c':
                 inParagraph = inParagraph and not reported
                 value = text.split()[0] if text.split() else ''
@@ -226,7 +232,13 @@ class Checker(object):
                 inParagraph = reported = False
                 if text.strip():
                     book.error(position, '\\%s cannot have text' % name)
-            elif name in METADATA or name in TABLE_CELLS or base in NOTE_PARTS:
+            elif name in METADATA:
+                # A new line does not end it
+                remark = name
+                line, _, rest = text.partition('\n')
+                if rest.strip():
+                    needParagraph(m.end() + len(line) + 1)
+            elif name in TABLE_CELLS or base in NOTE_PARTS:
                 pass
             elif base in STYLES or base in NOTES:
                 if not closing:

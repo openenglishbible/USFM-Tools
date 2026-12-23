@@ -84,6 +84,11 @@ class TestErrors(unittest.TestCase):
         self.assertError('\\c 1\n\\p\n\\v 1 A\n', 'does not start with \\id')
         self.assertError(START + '\\v 1\n\\p A\n', 'put \\p before the verse')
 
+    def testRemarks(self):
+        for after in ('B\n', '\\v 2 B\n', '\\nd Lord\\nd* B\n'):
+            self.assertError(START + '\\v 1 A\n\\rem Note\n' + after, 'text after \\rem is part of it')
+        self.assertNotIn('part of it', run(START + '\\v 1 A\n\\rem Note\n\\m\nB\n\\v 2 C\n')[1])
+
     def testSecondParser(self):
         self.assertError(START + '\\v 1 A\\f + \\fr 1:1 \\ft B\\f* \\zz C\n', 'unknown marker \\zz')
         errors, out = run(START + '\\v 1 A\n\\p\n\\v 2 B\n')

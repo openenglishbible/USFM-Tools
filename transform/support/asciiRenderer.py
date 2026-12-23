@@ -52,7 +52,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
     def wrap(self, t):
         nl = ''
         for i in t.split('\n'):
-            nl = nl + textwrap.fill(i, width=72) + '\n'
+            nl = nl + textwrap.fill(i, width=72, break_on_hyphens=False) + '\n'
         return nl
         
     def clean(self, text):

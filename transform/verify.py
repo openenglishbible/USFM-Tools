@@ -287,8 +287,6 @@ def readPlainText(path):
     text = readFile(path)
     text = re.sub(r'^#.*$', '', text, flags=re.M)
     text = re.sub(r'^\s*\[(.*)\]\s*$', r'\1', text, flags=re.M)
-    # Long lines are wrapped, which can be at a hyphen
-    text = re.sub(r'(?<=\w-)\n(?=\w)', '', text)
     text = re.sub(r'\{\s+\((\S+)\)\s(.*?)\s\}', r' \1 \2 ', text, flags=re.S)
     return words(text.replace('*', ''))
 
