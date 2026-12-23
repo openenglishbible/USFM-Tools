@@ -130,6 +130,12 @@ class TestSuggestions(unittest.TestCase):
             self.assertIn(expected, out)
         self.assertNotIn('lad"', out)
 
+    def testFulness(self):
+        # The old spelling, but not inside faithfulness
+        out = run(START + '\\v 1 In the fulness of his faithfulness.\n', True)[1]
+        self.assertIn('Old fashioned "fulness": 1:1', out)
+        self.assertNotIn('faithfulness', out)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -41,7 +41,7 @@ UNWANTED = {
     'Unwanted': ['kid', 'lad'],
     'Archaic': ['ere', 'thou', 'thee', 'thine'],
     'Old fashioned': ['befallen', 'lest', 'shall', 'mantle', 'builded', 'she-goat', 'she-donkey', 'she-goats',
-                      'she-donkeys', 'jest', 'jesting', 'loin', 'loins', 'awoke'],
+                      'she-donkeys', 'jest', 'jesting', 'loin', 'loins', 'awoke', 'fulness'],
     'Inappropriate': ['ass', 'whore', 'harlot', 'crippled', 'cripple', 'lame'],
     'Divine name': ['Jehovah'],
 }
