@@ -363,14 +363,14 @@ def readTypst(path):
     text = text[text.index('\n#let mark('):]
     text = text[text.index('\n)\n') + 3:]
     text = re.sub(r'^#(pagebreak|bookmk|outline|v|place)\b.*$', '', text, flags=re.M)
-    text = re.sub(r'^#align\(center, (move\(.*|text\(size: (14pt|1\.4em)\).*)$', '', text, flags=re.M)
+    text = re.sub(r'^#(align\(center, move\(|centred\(text\(size: (14pt|1\.4em)\)).*$', '', text, flags=re.M)
     text = re.sub(r'^(#\[#metadata|#context|//).*$', '', text, flags=re.M)
     text = re.sub(r'#C\(\d+, "[^"]*"\);', ' ', text)
     text = re.sub(r'#V\(\d+, "([^"]*)"\);', lambda m: verseMark(m.group(1)), text)
     text = text.replace('#h(0.25em)', '')
     # Markup is stripped with a stack, as only some brackets are part of it
     out, stack, i = [], [], 0
-    opening = re.compile(r'#(sec|title|ind|par|poem|pad|align|footnote|smallcaps|emph|upper)\b((?:\([^\[\]]*)?)\[')
+    opening = re.compile(r'#(sec|title|ind|par|poem|pad|align|centred|footnote|smallcaps|emph|upper)\b((?:\([^\[\]]*)?)\[')
     while i < len(text):
         m = opening.match(text, i)
         if m:

@@ -118,6 +118,23 @@ class TestFormats(unittest.TestCase):
             if len(paths) > 1:
                 self.assertIsNotNone(verify.verifypdf.comparePdf(paths[:-1], usfm, margin))
 
+    def testHeadingsAreNotHyphenated(self):
+        if 'typst' not in self.results or not shutil.which('pdftotext'):
+            self.skipTest('typst or pdftotext is not installed')
+        words = 'Extraordinarily incomprehensible responsibilities notwithstanding internationalisation ' \
+                'characteristically misunderstanding Nebuchadnezzar'
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, '08-Ruth.usfm'), 'w') as f:
+                f.write('\\id RUT\n\\h Ruth\n\\mt %s\n\\c 1\n\\ms %s\n\\s %s\n\\d %s\n\\p\n\\v 1 Short.\n' % ((words,) * 4))
+            for target, ending in ('typst', '.pdf'), ('print', '.print.pdf'):
+                subprocess.run([sys.executable, TRANSFORM, '--target=' + target, '--usfmDir=' + d, '--builtDir=' + d,
+                                '--name=T', '--config=' + os.path.join(self.built, 'test.config')],
+                               capture_output=True, check=True)
+                text = subprocess.run(['pdftotext', os.path.join(d, 'T' + ending), '-'], capture_output=True,
+                                      text=True).stdout
+                self.assertIn('Nebuchadnezzar', text)
+                self.assertNotRegex(text, '[-\u2010\u00ad]\\s')
+
     def testVerifyFindsMistakes(self):
         # Joined words, a missing word and a wrong verse number
         text = verify.readFile(os.path.join(self.built, 'Test.md'))
