@@ -15,6 +15,7 @@
 #   if it has been kept (saveTypst in the config).
 #
 
+import concurrent.futures
 import csv
 import getopt
 import html
@@ -516,49 +517,51 @@ def difference(expected, found):
             % (len(found), len(expected), ' '.join(expected[start:i + 6]), ' '.join(found[start:i + 6])))
 
 
+def checkUsfmtc(usfmDir):
+    problem = difference(readUsfm(usfmDir, front=False), readUsfmtc(usfmDir))
+    return problem and 'usfmtc reads the USFM differently: ' + problem.replace('file:', 'usfmtc:'), ''
+
+
+def checkFile(usfmDir, path, ending):
+    reader, options = FORMATS[ending]
+    expected = readUsfm(usfmDir, **options)
+    return difference(expected, reader(path)), ' (%d words)' % len(expected)
+
+
+def checkPdf(usfmDir, paths, ending):
+    return (verifypdf.comparePdf(paths, readBooks(usfmDir), PDFS[ending]),
+            ' (%d volumes)' % len(paths) if len(paths) > 1 else '')
+
+
 def verify(usfmDir, builtDir, name):
     """ Prints the result for each file, and returns the number that are wrong or could not be read """
-    sources = {}
+    checks = [('', checkUsfmtc, (usfmDir,))]
     found = wrong = 0
-    problem = difference(readUsfm(usfmDir, front=False), readUsfmtc(usfmDir))
-    if problem:
-        wrong += 1
-        print('  WRONG usfmtc reads the USFM differently: ' + problem.replace('file:', 'usfmtc:'))
-    for ending, (reader, options) in FORMATS.items():
+    for ending in FORMATS:
         path = os.path.join(builtDir, name + ending)
-        if not os.path.exists(path):
-            continue
-        found += 1
-        if missing(ending):
-            continue
-        key = tuple(sorted(options.items()))
-        if key not in sources:
-            sources[key] = readUsfm(usfmDir, **options)
-        try:
-            problem = difference(sources[key], reader(path))
-        except Exception as e:
-            problem = 'could not be read: %s: %s' % (type(e).__name__, e)
-        if problem:
-            wrong += 1
-            print('  WRONG ' + name + ending + ': ' + problem)
-        else:
-            print('  ok    %s%s (%d words)' % (name, ending, len(sources[key])))
-    for ending, margin in PDFS.items():
+        if os.path.exists(path):
+            found += 1
+            if not missing(ending):
+                checks.append((name + ending, checkFile, (usfmDir, path, ending)))
+    for ending in PDFS:
         paths = pdfFiles(builtDir, name, ending)
-        if not paths:
-            continue
-        found += 1
-        if missing(ending):
-            continue
-        try:
-            problem = verifypdf.comparePdf(paths, readBooks(usfmDir), margin)
-        except Exception as e:
-            problem = 'could not be read: %s: %s' % (type(e).__name__, e)
-        if problem:
-            wrong += 1
-            print('  WRONG ' + name + ending + ': ' + problem)
-        else:
-            print('  ok    %s%s%s' % (name, ending, ' (%d volumes)' % len(paths) if len(paths) > 1 else ''))
+        if paths:
+            found += 1
+            if not missing(ending):
+                checks.append((name + ending, checkPdf, (usfmDir, paths, ending)))
+    # Side by side, but reported in order
+    with concurrent.futures.ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+        running = [(title, pool.submit(check, *args)) for title, check, args in checks]
+        for title, result in running:
+            try:
+                problem, about = result.result()
+            except Exception as e:
+                problem = 'could not be read: %s: %s' % (type(e).__name__, e)
+            if problem:
+                wrong += 1
+                print('  WRONG ' + (title + ': ' if title else '') + problem)
+            elif title:
+                print('  ok    ' + title + about)
     if not found:
         print('  WRONG nothing to check: no files called ' + name + ' in ' + builtDir)
         wrong += 1
