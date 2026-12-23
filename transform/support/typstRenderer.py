@@ -35,6 +35,21 @@ DOWNLOADABLE_FONTS = {
 TYPST_SPECIALS = '\\#$[]*_`@<>/'
 
 
+def coverImage(cover, target, quicklook=True):
+    """ Makes the cover PDF into a PNG, 1800 pixels on its longest side: with
+        QuickLook on macOS, otherwise with pdftoppm from Poppler """
+    if quicklook and shutil.which('qlmanage'):
+        outputDir = os.path.dirname(target)
+        subprocess.run(['qlmanage', '-t', '-s', '1800', cover, '-o', outputDir], capture_output=True, check=True)
+        os.replace(os.path.join(outputDir, os.path.basename(cover) + '.png'), target)
+    elif shutil.which('pdftoppm'):
+        # pdftoppm adds the .png itself
+        subprocess.run(['pdftoppm', '-png', '-singlefile', '-scale-to', '1800', cover, target[:-len('.png')]],
+                       capture_output=True, check=True)
+    else:
+        raise RuntimeError('Cannot make an image of the cover %s: install Poppler, for pdftoppm' % cover)
+
+
 def escapeText(text):
     for ch in TYPST_SPECIALS:
         text = text.replace(ch, '\\' + ch)
@@ -198,17 +213,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
         cover = self.config.get('Typst', 'coverPage')
         if not os.path.exists(cover):
             return ''
-        # Rasterise the cover PDF with QuickLook; skip the cover if the
-        # conversion is unavailable (e.g. not on macOS).
-        try:
-            subprocess.run(['qlmanage', '-t', '-s', '1800', cover, '-o', self.outputDir],
-                           capture_output=True, check=True)
-            png = os.path.join(self.outputDir, os.path.basename(cover) + '.png')
-            target = os.path.join(self.outputDir, 'cover.png')
-            os.replace(png, target)
-        except Exception:
-            self.logger.warning('Cover conversion unavailable; building without cover')
-            return ''
+        coverImage(cover, os.path.join(self.outputDir, 'cover.png'))
         # Natural-size figure on an ordinary page, centred on the paper,
         # like ConTeXt's \externalfigure, followed by its \page[right]
         # (a plain break in the singlesided layout).
