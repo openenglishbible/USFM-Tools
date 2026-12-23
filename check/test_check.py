@@ -107,6 +107,21 @@ class TestSuggestions(unittest.TestCase):
         for expected in ('Space before ,: 1:1', 'Hyphen, should be', 'Straight apostrophe: 1:2'):
             self.assertIn(expected, out)
 
+    def testCapitals(self):
+        def found(text):
+            return 'Small letter' in run(START + '\\v 1 ' + text + '\n')[1]
+        for text in ('It ended. then more.', 'He said “Go.” then he went.', 'Is it like Damascus? my hand did it.',
+                     'This was a great day! we went.', 'It ended.\n\\p\n\\v 2 then more.',
+                     'It ended.\\f + \\fr 1:1 \\ft Or stopped\\f* then more.', 'It ended.\n\\s A Heading\n\\p\nthen more.',
+                     '\\wj “It ended.\\wj* \\wj then more.”\\wj*', 'It ended. ‘then’ more.'):
+            self.assertTrue(found(text), text)
+        for text in ('It ended. Then more.', '“Where are you?” he said.', '“Go!” he said.', 'See! the day comes.',
+                     'It is long, alas! for us.', 'Is it not so? says the Lord.', 'Saul was . . . years old.',
+                     'It went on;\n\\p\n\\v 2 and on.', 'It ended.\\f + \\fr 1:1 \\ft or stopped.\\f* Then more.',
+                     'It ended. 5 more.', 'It ended. \\nd Lord\\nd*, hear.'):
+            self.assertFalse(found(text), text)
+        self.assertIn('"Now it ended. then more .": 1:2', run(START + '\\v 1 A.\n\\v 2 Now it ended. then more .\n')[1])
+
     def testWords(self):
         usfm = START + '\\rem the lad\n\\v 1 “Thou shall fear of the \\nd Lord\\nd*,” said a ladder.\n'
         self.assertNotIn('Archaic', run(usfm)[1])

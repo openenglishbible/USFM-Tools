@@ -51,6 +51,13 @@ UNWANTED = {
 FEAR_OF_GOD = ['god-fearing', 'fear God', 'fear of God ', r'fear the \nd Lord\nd*', r'fear of the \nd Lord\nd*']
 
 
+# The end of a sentence, and then a word that does not have a capital
+SMALL_LETTER = re.compile(r'([.?!])([”’)\]]*)\s+[“‘(\[]*([^\W\d_][\w’-]*)')
+# These can go on after a question or exclamation: Is this not so? says the Lord
+GOES_ON = {'say', 'says', 'said', 'saying', 'ask', 'asks', 'asked', 'answered', 'replied', 'cried', 'cries', 'declares',
+           'declared', 'exclaimed', 'or', 'and'}
+
+
 class Book(object):
     """ One file, with what was found in it """
 
@@ -70,6 +77,38 @@ class Book(object):
     def suggestAll(self, pattern, message):
         for m in re.finditer(pattern, self.usfm, re.M):
             self.suggest(m.start(), message)
+
+    def text(self):
+        """ The words of the verses, without headings and notes. Returns them, and the position of each letter """
+        out, positions = [], []
+        shown, note = False, None
+        markers = list(MARKER.finditer(self.usfm))
+        for i, m in enumerate(markers):
+            name = m.group(1)
+            start, end = m.end(), markers[i + 1].start() if i + 1 < len(markers) else len(self.usfm)
+            if note:
+                if name != note + '*':
+                    continue
+                note = None
+            elif name in NOTES:
+                note = name
+                continue
+            elif name in PARAGRAPHS or name in BREAKS:
+                shown = True
+            elif name in METADATA or name in LINES or name == 'c':
+                shown = False
+            elif name == 'v':
+                shown = True
+                start += re.match(r'\s*\S*', self.usfm[start:end]).end()
+            elif not name.endswith('*'):
+                start += self.usfm[start:start + 1] == ' '
+            if name in PARAGRAPHS or name in BREAKS or name == 'v':
+                out.append(' ')
+                positions.append(m.start())
+            if shown:
+                out.append(self.usfm[start:end])
+                positions += range(start, end)
+        return ''.join(out), positions
 
     def reference(self, position):
         chapter = verse = ''
@@ -104,6 +143,7 @@ class Checker(object):
             self.checkVerseCounts(book)
             self.checkParser(book)
             self.checkStyle(book)
+            self.checkCapitals(book)
             if oeb:
                 self.checkWords(book)
             self.report(book)
@@ -329,6 +369,26 @@ class Checker(object):
         s(r'\\m\s+(?=\\(?:p|m|b|c|s|q|ms|d|pi|nb)[0-9]?\s)', '\\m with no text')
         s(r'\\wj (?:(?!\\wj\*)[\s\S])*?\\f ', '\\wj should stop before a footnote and start again after it')
         s(r'\\em [^\\]+\\nd ', '\\nd inside \\em should be \\+nd')
+
+    def checkCapitals(self, book):
+        """ Sentences that start with a small letter """
+        text, positions = book.text()
+        for m in SMALL_LETTER.finditer(text):
+            end, closing, word = m.groups()
+            if not word[0].islower() or text[max(0, m.start() - 2):m.start()] == '. ':     # an ellipsis: . . .
+                continue
+            if end != '.':
+                # “Where are you?” he asked
+                if closing or word in GOES_ON:
+                    continue
+                # See! the day is coming
+                sentence = re.split(r'[.?!;:,–“‘]', text[:m.start()])[-1]
+                if end == '!' and len(sentence.split()) <= 3:
+                    continue
+            before = ' '.join(text[max(0, m.start() - 40):m.start()].split()[-3:])
+            after = ' '.join(text[m.end():m.end() + 40].split()[:2])
+            book.suggest(positions[m.start(3)], 'Small letter at the start of a sentence, "%s%s%s %s %s"'
+                         % (before, end, closing, word, after))
 
     def checkWords(self, book):
         # Blank out the metadata, keeping everything in the same position
