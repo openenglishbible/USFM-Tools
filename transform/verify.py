@@ -215,6 +215,8 @@ def readSingleHtml(path):
 class SitePage(TextReader):
     def kind(self, tag, a):
         css = a.get('class', '')
+        if tag == 'h1' and css == 'fallback-title':
+            return 'skip'
         if tag in ('head', 'script', 'label') or a.get('id') in ('toolbar', 'nav-menu') \
                 or css in ('chapternav', 'booknav', 'pagefooter', 'chapter'):
             return 'skip'

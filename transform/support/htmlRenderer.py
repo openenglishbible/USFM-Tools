@@ -53,6 +53,7 @@ class Renderer(abstractRenderer.AbstractRenderer):
         self.indentFlag = False
         self.firstParagraphInBook = True
         self.afterHeader = False
+        self.hasBookTitle = False
         # Chapters rendered in this book, in order
         self.chaptersSeen = []
         # Footnotes rendered in this book (for unique toggle ids)
@@ -135,7 +136,10 @@ class Renderer(abstractRenderer.AbstractRenderer):
             self.write(self.pageFooter())
         self.write(footer)
         t = ''.join(self.ft)
-        t = t.replace(r'{{{chapternav}}}', self.chapterNav())
+        opening = self.chapterNav()
+        if self.cb and not self.hasBookTitle:
+            opening += '\n<h1 class="fallback-title">' + html.escape(self.bookTitle(), quote=False) + '</h1>'
+        t = t.replace(r'{{{chapternav}}}', opening)
         self.f.write(self.cleanHTML(t))
         self.f.close()
         self.ft = []
@@ -260,7 +264,9 @@ class Renderer(abstractRenderer.AbstractRenderer):
         self.indentFlag = False
     # The parser emits numbered tokens; abstractRenderer aliases the bare
     # forms onto these (\mt -> render_mt1, \ms -> render_ms1).
-    def render_mt1(self, token):    self.writeHeader(1, token)
+    def render_mt1(self, token):
+        self.hasBookTitle = True
+        self.writeHeader(1, token)
     def render_mt2(self, token):
         # Subtitle above the book title ("THE" / "PSALMS"): styled text, not
         # a heading, so the document outline starts at the h1.

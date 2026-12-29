@@ -41,6 +41,17 @@ class TestCommands(unittest.TestCase):
         self.assertEqual(status, 0, output)
         self.assertIn('5 files:', self.run_('check', '-s', 'in')[1])
 
+    def testHtmlWithoutBookTitle(self):
+        self.write('in/50-Philippians.usfm', '\\id PHP\n\\c 1\n\\p\n\\v 1 A short sentence.\n')
+        status, output = self.transform('html', '--config=my.config')
+        self.assertEqual(status, 0, output)
+        with open(os.path.join(self.dir, 'out', 'T_html', 'philippians.html'), encoding='utf-8') as f:
+            page = f.read()
+        self.assertEqual(page.count('<h1'), 1)
+        self.assertRegex(page, r'<h1[^>]*>Philippians</h1>')
+        status, output = self.run_('verify', '--usfmDir=in', '--builtDir=out', '--name=T')
+        self.assertEqual(status, 0, output)
+
     def testUnreadableBook(self):
         with open(os.path.join(self.dir, 'in', '42-Luke.usfm'), 'ab') as f:
             f.write(b'\xff\xfe')
